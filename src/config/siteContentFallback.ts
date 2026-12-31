@@ -57,7 +57,7 @@ export const siteContentFallback: SiteContentSnapshot = {
       playerDefaultVolume: 0.3,
       playerDefaultOrder: "list",
       wallpaperRotationMinutes: 0,
-      wallpaperOverlayOpacity: 0.35,
+      wallpaperOverlayOpacity: 0.18,
       wallpaperBlur: 0,
       defaultSearchEngine: "google",
       weatherLocation: null,

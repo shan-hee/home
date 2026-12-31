@@ -52,10 +52,6 @@
       &:disabled {
         cursor: wait;
       }
-
-      &.is-spinning .i-icon {
-        animation: hitokoto-spin 0.8s linear infinite;
-      }
     }
   }
 

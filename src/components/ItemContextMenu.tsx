@@ -1,6 +1,15 @@
-import { ArrowDown, ArrowUp, Delete, EditTwo, ToTop } from "@icon-park/react";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { motion } from "motion/react";
+import {
+  AnimateIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ArrowUpToLineIcon,
+  PencilIcon,
+  TrashIcon,
+} from "@/components/icons";
+import { POPOVER_TRANSITION } from "@/components/motion/presets";
 import type { ContextMenuPosition } from "@/utils/contextMenuPosition";
 import "@/components/ItemContextMenu.scss";
 
@@ -54,26 +63,50 @@ export default function ItemContextMenu({
   }, [onClose]);
 
   return createPortal(
-    <div ref={menuRef} className="item-context-menu" role="menu" aria-label={label} style={{ left, top }} onContextMenu={(event) => event.preventDefault()}>
+    <motion.div
+      ref={menuRef}
+      className="item-context-menu"
+      role="menu"
+      aria-label={label}
+      style={{ left, top }}
+      initial={{ opacity: 0, scale: 0.95, y: -4 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      transition={POPOVER_TRANSITION}
+      onContextMenu={(event) => event.preventDefault()}
+    >
       {onMoveToTop && (
-        <button type="button" role="menuitem" disabled={!canMovePrev} onClick={onMoveToTop}>
-          <ToTop theme="outline" size={16} />置顶
-        </button>
+        <AnimateIcon asChild>
+          <button type="button" role="menuitem" disabled={!canMovePrev} onClick={onMoveToTop}>
+            <ArrowUpToLineIcon size={15} />置顶
+          </button>
+        </AnimateIcon>
       )}
       {onMovePrev && (
-        <button type="button" role="menuitem" disabled={!canMovePrev} onClick={onMovePrev}>
-          <ArrowUp theme="outline" size={16} />前移
-        </button>
+        <AnimateIcon asChild>
+          <button type="button" role="menuitem" disabled={!canMovePrev} onClick={onMovePrev}>
+            <ArrowUpIcon size={15} />前移
+          </button>
+        </AnimateIcon>
       )}
       {onMoveNext && (
-        <button type="button" role="menuitem" disabled={!canMoveNext} onClick={onMoveNext}>
-          <ArrowDown theme="outline" size={16} />后移
-        </button>
+        <AnimateIcon asChild>
+          <button type="button" role="menuitem" disabled={!canMoveNext} onClick={onMoveNext}>
+            <ArrowDownIcon size={15} />后移
+          </button>
+        </AnimateIcon>
       )}
       {hasReorderActions && <div className="menu-divider" role="separator" />}
-      <button type="button" role="menuitem" onClick={onEdit}><EditTwo theme="outline" size={17} />编辑</button>
-      <button type="button" role="menuitem" className="danger" onClick={onDelete}><Delete theme="outline" size={17} />删除</button>
-    </div>,
+      <AnimateIcon asChild>
+        <button type="button" role="menuitem" onClick={onEdit}>
+          <PencilIcon size={15} />编辑
+        </button>
+      </AnimateIcon>
+      <AnimateIcon asChild>
+        <button type="button" role="menuitem" className="danger" onClick={onDelete}>
+          <TrashIcon size={15} />删除
+        </button>
+      </AnimateIcon>
+    </motion.div>,
     document.body,
   );
 }

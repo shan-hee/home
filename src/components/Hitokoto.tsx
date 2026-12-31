@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
-import { Copy, Quote, Refresh } from "@icon-park/react";
 import { getHitokoto } from "@/api";
+import { AnimateIcon, CheckIcon, CopyIcon, QuoteIcon, RefreshIcon } from "@/components/icons";
 import { useSiteContentStore } from "@/stores/siteContent";
 import { toast } from "@/ui/toast";
 import "@/components/Hitokoto.scss";
@@ -13,7 +13,9 @@ export default function Hitokoto() {
   const fallbackFrom = config.mode === "fixed" ? config.fixedFrom || config.fallbackFrom : config.fallbackFrom;
   const [remote, setRemote] = useState<{ revision: number; text: string; from: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [copied, setCopied] = useState(false);
   const manualController = useRef<AbortController | null>(null);
+  const copiedTimer = useRef<number | null>(null);
 
   useEffect(() => {
     if (config.mode === "fixed") return;
@@ -35,6 +37,7 @@ export default function Hitokoto() {
 
   useEffect(() => () => {
     manualController.current?.abort();
+    if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
   }, []);
 
   const data = config.mode === "remote" && remote?.revision === revision
@@ -65,6 +68,9 @@ export default function Hitokoto() {
     const content = `${data.text} —— ${data.from}`;
     try {
       await navigator.clipboard.writeText(content);
+      setCopied(true);
+      if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+      copiedTimer.current = window.setTimeout(() => setCopied(false), 1800);
       toast.success("已复制一言");
     } catch {
       toast.error("复制失败");
@@ -73,34 +79,37 @@ export default function Hitokoto() {
 
   return (
     <div className="hitokoto cards">
-      <Quote className="quote-icon quote-start" size={18} aria-hidden="true" />
+      <QuoteIcon className="quote-icon quote-start" size={16} />
       <div className="hitokoto-actions">
         {config.mode === "remote" && (
+          <AnimateIcon asChild>
+            <button
+              type="button"
+              aria-label="换一句一言"
+              title="换一句"
+              disabled={refreshing}
+              onClick={(event) => void refreshQuote(event)}
+            >
+              <RefreshIcon size={14} spin={refreshing} />
+            </button>
+          </AnimateIcon>
+        )}
+        <AnimateIcon asChild>
           <button
             type="button"
-            className={refreshing ? "is-spinning" : undefined}
-            aria-label="换一句一言"
-            title="换一句"
-            disabled={refreshing}
-            onClick={(event) => void refreshQuote(event)}
+            aria-label="复制一言"
+            title={copied ? "已复制" : "复制一言"}
+            onClick={(event) => void copyQuote(event)}
           >
-            <Refresh theme="outline" size="14" />
+            {copied ? <CheckIcon key="copied" size={14} drawOnMount /> : <CopyIcon key="copy" size={14} />}
           </button>
-        )}
-        <button
-          type="button"
-          aria-label="复制一言"
-          title="复制一言"
-          onClick={(event) => void copyQuote(event)}
-        >
-          <Copy theme="outline" size="14" />
-        </button>
+        </AnimateIcon>
       </div>
       <div className="content">
         <span className="text">{data.text}</span>
         <span className="from">-「&nbsp;{data.from}&nbsp;」</span>
       </div>
-      <Quote className="quote-icon quote-end" size={18} aria-hidden="true" />
+      <QuoteIcon className="quote-icon quote-end" size={16} />
     </div>
   );
 }

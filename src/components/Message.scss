@@ -26,13 +26,15 @@
 
       .bg {
         font-size: 5rem;
-        color: rgba(245, 245, 245, 1);
+        color: rgba(255, 255, 255, 0.98);
+        text-shadow: var(--wallpaper-text-shadow);
       }
 
       .sm {
         margin-left: 6px;
         font-size: 2rem;
-        color: rgba(255, 240, 245, 1);
+        color: rgba(255, 245, 248, 0.96);
+        text-shadow: var(--wallpaper-text-shadow);
 
         @media (min-width: 721px) and (max-width: 789px) {
           display: none;
@@ -40,41 +42,37 @@
       }
 
       .owner-entry {
-        width: 46px;
-        height: 46px;
-        flex: 0 0 46px;
+        width: 44px;
+        height: 44px;
+        flex: 0 0 44px;
         display: grid;
         place-items: center;
         margin: 1px 0 0 2px;
         padding: 0;
         border: 0;
-        color: rgba(245, 245, 245, 1);
+        color: rgba(255, 255, 255, 0.96);
         background: transparent;
+        filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.36));
         cursor: pointer;
-        opacity: 0.48;
-        transform: translateY(-9px) rotate(-4deg);
-        transition: opacity 0.2s ease, transform 0.2s ease;
+        opacity: 0.68;
+        transform: translateY(-9px);
+        transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 
         &:hover,
         &:focus-visible {
-          opacity: 0.9;
-          transform: translateY(-12px) rotate(0deg) scale(1.04);
+          opacity: 1;
         }
 
         &:focus-visible {
-          outline: 2px solid rgba(245, 245, 245, 0.55);
-          outline-offset: -5px;
+          outline: 2px solid rgba(255, 255, 255, 0.62);
+          outline-offset: -4px;
           border-radius: 50%;
-        }
-
-        &:active {
-          transform: translateY(-8px) rotate(0deg) scale(0.9);
         }
       }
 
       .owner-entry-icon {
-        width: 36px;
-        height: 36px;
+        width: 34px;
+        height: 34px;
       }
     }
 

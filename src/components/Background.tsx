@@ -94,7 +94,7 @@ export default function Background({ onLoadComplete }: Props) {
   const wallpaperRevision = useSiteContentStore((state) => state.snapshot.sectionRevisions.wallpaper);
   const preferences = useSiteContentStore((state) => state.snapshot.sections.preferences);
   const rotationMinutes = preferences.wallpaperRotationMinutes;
-  const overlayOpacity = preferences.wallpaperOverlayOpacity ?? 0.35;
+  const overlayOpacity = preferences.wallpaperOverlayOpacity ?? 0.18;
   const wallpaperBlur = preferences.wallpaperBlur ?? 0;
   const switchNonce = useMainStore((state) => state.wallpaperSwitchNonce);
   const effectsMode = useVisitorAppearanceStore((state) => state.effectsMode);

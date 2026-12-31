@@ -6,12 +6,14 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  animation: fade 0.5s;
   overflow: hidden;
 
   &.cards:hover,
   &.cards:active {
-    transform: translate3d(0, 0, 0) scale(1);
+    background-color: var(--cards-background-color);
+    border-color: var(--cards-border-color);
+    box-shadow: var(--cards-highlight), var(--cards-shadow);
+    transform: translate3d(0, 0, 0);
   }
 
   .box-topbar {
@@ -26,7 +28,10 @@
   .box-tabs {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 10px;
+    background: rgba(from currentColor r g b / 0.06);
     overflow-x: auto;
     scrollbar-width: none;
 
@@ -35,32 +40,44 @@
     }
 
     button {
+      position: relative;
       flex: 0 0 auto;
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
       padding: 6px 11px;
-      border: 1px solid transparent;
-      border-radius: 8px;
-      background: rgba(from currentColor r g b / 0.06);
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
       color: inherit;
       font-size: 0.82rem;
       opacity: 0.72;
       cursor: pointer;
-      transition: background-color 0.2s, opacity 0.2s, border-color 0.2s;
+      transition: opacity 0.2s;
+
+      .tab-inner {
+        position: relative;
+        z-index: 1;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .box-tab-indicator {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        border-radius: 7px;
+        background: rgba(from currentColor r g b / 0.14);
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
+      }
 
       &:hover,
       &:focus-visible {
         outline: 0;
         opacity: 1;
-        background: rgba(from currentColor r g b / 0.12);
       }
 
       &.is-active {
         opacity: 1;
-        border-color: rgba(from currentColor r g b / 0.2);
-        background: rgba(from currentColor r g b / 0.16);
-        font-weight: 500;
+        font-weight: 550;
       }
 
       .tab-badge {
@@ -68,37 +85,31 @@
         font-size: 0.7rem;
         padding: 1px 5px;
         border-radius: 999px;
-        background: rgba(from currentColor r g b / 0.16);
+        background: rgba(from currentColor r g b / 0.14);
       }
     }
   }
 
   .close {
     flex-shrink: 0;
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 32px;
     padding: 0;
     border: 0;
     display: grid;
     place-items: center;
-    background: transparent;
+    color: inherit;
+    opacity: 0.65;
+    background: rgba(from currentColor r g b / 0.06);
     cursor: pointer;
-    border-radius: 50%;
-    transition:
-      transform 0.3s,
-      opacity 0.3s;
+    border-radius: 8px;
+    transition: opacity 0.2s, background-color 0.2s;
 
-    &:hover {
-      transform: scale(1.16);
-    }
-
+    &:hover,
     &:focus-visible {
-      outline: 2px solid rgba(245, 245, 245, 0.65);
-      outline-offset: 2px;
-    }
-
-    &:active {
-      transform: scale(1);
+      outline: 0;
+      opacity: 1;
+      background: rgba(from currentColor r g b / 0.14);
     }
   }
 

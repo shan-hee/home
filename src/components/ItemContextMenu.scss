@@ -1,16 +1,15 @@
 .item-context-menu {
   position: fixed;
   z-index: 140;
-  width: 156px;
+  width: 158px;
   padding: 5px;
-  border: 1px solid rgba(from currentColor r g b / 0.14);
-  border-radius: 7px;
+  border: 1px solid var(--popover-border-color);
+  border-radius: 10px;
   color: var(--text-color);
   background: var(--card-background-color);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.28);
-  animation: fade 0.14s ease both;
+  -webkit-backdrop-filter: var(--popover-backdrop-filter);
+  backdrop-filter: var(--popover-backdrop-filter);
+  box-shadow: var(--popover-highlight), var(--popover-shadow);
 
   .menu-divider {
     height: 1px;

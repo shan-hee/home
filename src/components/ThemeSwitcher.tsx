@@ -1,26 +1,41 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
-import { Bug, Effects, Lamp, Moon, Picture, Planet, Pushpin, Search, Snowflake, Sun, System, Time } from "@icon-park/react";
+import {
+  AnimateIcon,
+  ClockIcon,
+  FireflyIcon,
+  ImageIcon,
+  LanternIcon,
+  MeteorIcon,
+  MonitorIcon,
+  MoonIcon,
+  PinIcon,
+  SearchIcon,
+  SnowflakeIcon,
+  SparklesIcon,
+  SunIcon,
+  type AnimatedIconProps,
+} from "@/components/icons";
 import { useMainStore } from "@/stores/main";
 import { useSiteContentStore } from "@/stores/siteContent";
 import { useVisitorAppearanceStore } from "@/stores/visitorAppearance";
 import type { BackgroundEffect, ThemePreference } from "@/typings/store";
 import "@/components/ThemeSwitcher.scss";
 
-interface ThemeOption { value: ThemePreference; label: string; icon: ComponentType<any> }
-interface EffectOption { value: BackgroundEffect; label: string; icon: ComponentType<any> }
+interface ThemeOption { value: ThemePreference; label: string; icon: ComponentType<AnimatedIconProps> }
+interface EffectOption { value: BackgroundEffect; label: string; icon: ComponentType<AnimatedIconProps> }
 
 const themeOptions: ThemeOption[] = [
-  { value: "system", label: "跟随系统", icon: System },
-  { value: "time", label: "跟随时间", icon: Time },
-  { value: "light", label: "浅色模式", icon: Sun },
-  { value: "dark", label: "深色模式", icon: Moon },
+  { value: "system", label: "跟随系统", icon: MonitorIcon },
+  { value: "time", label: "跟随时间", icon: ClockIcon },
+  { value: "light", label: "浅色模式", icon: SunIcon },
+  { value: "dark", label: "深色模式", icon: MoonIcon },
 ];
 
 const effectOptions: EffectOption[] = [
-  { value: "snow", label: "雪花", icon: Snowflake },
-  { value: "firefly", label: "萤火虫", icon: Bug },
-  { value: "lantern", label: "灯笼", icon: Lamp },
-  { value: "meteor", label: "流星", icon: Planet },
+  { value: "snow", label: "雪花", icon: SnowflakeIcon },
+  { value: "firefly", label: "萤火虫", icon: FireflyIcon },
+  { value: "lantern", label: "灯笼", icon: LanternIcon },
+  { value: "meteor", label: "流星", icon: MeteorIcon },
 ];
 
 export default function ThemeSwitcher() {
@@ -64,57 +79,103 @@ export default function ThemeSwitcher() {
   return (
     <nav ref={container} className={`theme-switcher${pinned ? " is-pinned" : ""}${open ? " is-open" : ""}`} aria-label="快捷工具、主题与背景特效">
       <div className="theme-row">
-        <button
-          type="button"
-          className="theme-trigger"
-          aria-expanded={pinned || open}
-          aria-label={`展开主题与特效选项，当前主题为${current.label}`}
-          title={`当前主题：${current.label}`}
-          onClick={() => setOpen((value) => !value)}
-        >
-          <CurrentIcon theme="outline" size="22" fill="currentColor" />
-        </button>
-        <div className="theme-options">
+        <AnimateIcon asChild>
           <button
             type="button"
-            className="switcher-option"
-            aria-label="打开快捷命令与搜索面板"
-            title="快捷搜索与命令 (Ctrl+K)"
-            onClick={() => patchMain({ commandPaletteOpen: true })}
+            className="theme-trigger"
+            aria-expanded={pinned || open}
+            aria-label={`展开主题与特效选项，当前主题为${current.label}`}
+            title={`当前主题：${current.label}`}
+            onClick={() => setOpen((value) => !value)}
           >
-            <Search theme="outline" size="19" fill="currentColor" />
+            <CurrentIcon size={19} />
           </button>
-          <button type="button" className={`switcher-option${pinned ? " is-active" : ""}`} aria-label={pinned ? "取消固定展开" : "固定展开"} title={pinned ? "取消固定展开" : "固定展开"} aria-pressed={pinned} onClick={(event) => { setPinned(!pinned); setOpen(!pinned); if (pinned) event.currentTarget.blur(); }}>
-            <Pushpin theme={pinned ? "filled" : "outline"} size="19" fill="currentColor" />
-          </button>
+        </AnimateIcon>
+        <div className="theme-options">
+          <AnimateIcon asChild>
+            <button
+              type="button"
+              className="switcher-option"
+              aria-label="打开快捷命令与搜索面板"
+              title="快捷搜索与命令 (Ctrl+K)"
+              onClick={() => patchMain({ commandPaletteOpen: true })}
+            >
+              <SearchIcon size={18} />
+            </button>
+          </AnimateIcon>
+          <AnimateIcon asChild>
+            <button
+              type="button"
+              className={`switcher-option${pinned ? " is-active" : ""}`}
+              aria-label={pinned ? "取消固定展开" : "固定展开"}
+              title={pinned ? "取消固定展开" : "固定展开"}
+              aria-pressed={pinned}
+              onClick={(event) => { setPinned(!pinned); setOpen(!pinned); if (pinned) event.currentTarget.blur(); }}
+            >
+              <PinIcon size={17} pinned={pinned} />
+            </button>
+          </AnimateIcon>
           {themeOptions.filter(({ value }) => value !== theme).map((option) => {
             const OptionIcon = option.icon;
-            return <button key={option.value} type="button" className="switcher-option" aria-label={option.label} title={option.label}
-              onClick={() => update({ theme: option.value })}><OptionIcon theme="outline" size="20" fill="currentColor" /></button>;
+            return (
+              <AnimateIcon key={option.value} asChild>
+                <button
+                  type="button"
+                  className="switcher-option"
+                  aria-label={option.label}
+                  title={option.label}
+                  onClick={() => update({ theme: option.value })}
+                >
+                  <OptionIcon size={18} />
+                </button>
+              </AnimateIcon>
+            );
           })}
         </div>
       </div>
       <div className="effect-options" role="group" aria-label="背景特效与壁纸">
         {wallpaperSource !== "bing" && (
+          <AnimateIcon asChild>
+            <button
+              type="button"
+              className="switcher-option"
+              aria-label="切换下一张壁纸"
+              title="换一张壁纸"
+              onClick={triggerWallpaperSwitch}
+            >
+              <ImageIcon size={18} />
+            </button>
+          </AnimateIcon>
+        )}
+        <AnimateIcon asChild>
           <button
             type="button"
-            className="switcher-option"
-            aria-label="切换下一张壁纸"
-            title="换一张壁纸"
-            onClick={triggerWallpaperSwitch}
+            className={`switcher-option${effectsMode === "auto" ? " is-active" : ""}`}
+            aria-label={effectsMode === "auto" ? "关闭自动特效" : "启用自动特效"}
+            title="自动特效"
+            aria-pressed={effectsMode === "auto"}
+            onClick={() => update({ effectsMode: effectsMode === "auto" ? "off" : "auto", selectedEffects: [] })}
           >
-            <Picture theme="outline" size="20" fill="currentColor" />
+            <SparklesIcon size={18} />
           </button>
-        )}
-        <button type="button" className={`switcher-option${effectsMode === "auto" ? " is-active" : ""}`} aria-label={effectsMode === "auto" ? "关闭自动特效" : "启用自动特效"} title="自动特效" aria-pressed={effectsMode === "auto"} onClick={() => update({ effectsMode: effectsMode === "auto" ? "off" : "auto", selectedEffects: [] })}>
-          <Effects theme="outline" size="20" fill="currentColor" />
-        </button>
+        </AnimateIcon>
         {effectOptions.map((option) => {
           const OptionIcon = option.icon;
           const active = effectsMode === "manual" && selectedEffects.includes(option.value);
-          return <button key={option.value} type="button" className={`switcher-option${active ? " is-active" : ""}`} aria-label={`${active ? "关闭" : "开启"}${option.label}特效`} title={option.label} aria-pressed={active} onClick={() => toggleEffect(option.value)}>
-            <OptionIcon theme={active ? "filled" : "outline"} size="20" fill="currentColor" />
-          </button>;
+          return (
+            <AnimateIcon key={option.value} asChild>
+              <button
+                type="button"
+                className={`switcher-option${active ? " is-active" : ""}`}
+                aria-label={`${active ? "关闭" : "开启"}${option.label}特效`}
+                title={option.label}
+                aria-pressed={active}
+                onClick={() => toggleEffect(option.value)}
+              >
+                <OptionIcon size={18} />
+              </button>
+            </AnimateIcon>
+          );
         })}
       </div>
     </nav>

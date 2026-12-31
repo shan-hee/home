@@ -1,7 +1,18 @@
-import { CheckSmall, CloseSmall, Delete, Download, Lock, Plus, Unlock } from "@icon-park/react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { motion } from "motion/react";
 import DynamicIcon, { ICON_CODE_PATTERN } from "@/components/DynamicIcon";
+import {
+  AnimateIcon,
+  CheckIcon,
+  DownloadIcon,
+  LockIcon,
+  PlusIcon,
+  TrashIcon,
+  UnlockIcon,
+  XIcon,
+} from "@/components/icons";
+import { OVERLAY_TRANSITION, POPOVER_TRANSITION } from "@/components/motion/presets";
 import SiteLinkIcon from "@/components/SiteLinkIcon";
 import { requestJson } from "@/services/apiClient";
 import type { SiteLinkConfig, SocialLinkConfig } from "@/typings/siteContent";
@@ -249,13 +260,30 @@ function LinkManagerDialogBody(props: BodyProps) {
   const isEditing = props.kind === "site" ? (props.isEditing ?? Boolean(props.initial)) : Boolean(props.initial);
 
   return createPortal(
-    <div className="link-manager-layer" role="presentation" onMouseDown={(event) => {
-      if (event.target === event.currentTarget && !saving && !importingFavicon) onClose();
-    }}>
-      <section className="link-manager cards" role="dialog" aria-modal="true" aria-labelledby="link-manager-title">
+    <motion.div
+      className="link-manager-layer"
+      role="presentation"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={OVERLAY_TRANSITION}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !saving && !importingFavicon) onClose();
+      }}
+    >
+      <motion.section
+        className="link-manager cards"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="link-manager-title"
+        initial={{ opacity: 0, scale: 0.96, y: 10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={POPOVER_TRANSITION}
+      >
         <header>
-          <div><span className="manager-mark"><Plus theme="outline" size={18} /></span><h2 id="link-manager-title">{isEditing ? "编辑" : "添加"}{props.kind === "site" ? "网站" : "社交方式"}</h2></div>
-          <button type="button" aria-label="关闭" disabled={saving || Boolean(importingFavicon)} onClick={onClose}><CloseSmall theme="outline" size={24} /></button>
+          <div><span className="manager-mark"><PlusIcon size={17} /></span><h2 id="link-manager-title">{isEditing ? "编辑" : "添加"}{props.kind === "site" ? "网站" : "社交方式"}</h2></div>
+          <AnimateIcon asChild>
+            <button type="button" aria-label="关闭" disabled={saving || Boolean(importingFavicon)} onClick={onClose}><XIcon size={20} /></button>
+          </AnimateIcon>
         </header>
         <form onSubmit={(event) => void submit(event)}>
           {props.kind === "site" ? <>
@@ -267,7 +295,7 @@ function LinkManagerDialogBody(props: BodyProps) {
               </span>
               <span>{siteDraft.name || "网站名称"}</span>
             </div>
-            <label>网址<div className="url-fetch-control"><input type="url" value={siteDraft.link} placeholder="https://example.com" autoFocus onChange={(event) => { const link = event.target.value; setSiteDraft((current) => current.iconMode === "asset" ? { ...current, link, iconMode: "icon", iconValue: "ri:links-fill" } : { ...current, link }); setSelectedFavicon(null); setFaviconOptions([]); setLoadedFavicons([]); setFailedFavicons([]); }} /><button type="button" disabled={importingFavicon} onClick={loadFavicons}><Download theme="outline" size={17} />获取图标</button></div></label>
+            <label>网址<div className="url-fetch-control"><input type="url" value={siteDraft.link} placeholder="https://example.com" autoFocus onChange={(event) => { const link = event.target.value; setSiteDraft((current) => current.iconMode === "asset" ? { ...current, link, iconMode: "icon", iconValue: "ri:links-fill" } : { ...current, link }); setSelectedFavicon(null); setFaviconOptions([]); setLoadedFavicons([]); setFailedFavicons([]); }} /><AnimateIcon asChild><button type="button" disabled={importingFavicon} onClick={loadFavicons}><DownloadIcon size={16} />获取图标</button></AnimateIcon></div></label>
             {faviconOptions.length > 0 && <fieldset className="favicon-results"><legend>选择图标</legend>
               <div className="favicon-candidates" aria-live="polite">
                 {visibleFavicons.map((candidate) => {
@@ -276,7 +304,7 @@ function LinkManagerDialogBody(props: BodyProps) {
                   return <button key={`${faviconRequest}-${candidate.id}`} type="button" className={selected ? "active" : ""} disabled={!loaded || importingFavicon} aria-label={`选择${candidate.label}`} aria-pressed={selected} onClick={() => selectFavicon(candidate)}>
                     <img src={candidate.url} alt="" width="34" height="34" referrerPolicy="no-referrer" onLoad={() => settleFavicon(candidate.url, true)} onError={() => settleFavicon(candidate.url, false)} />
                     <span>{candidate.label}</span>
-                    {selected && <CheckSmall className="candidate-check" theme="filled" size={16} />}
+                    {selected && <CheckIcon className="candidate-check" size={14} drawOnMount />}
                   </button>;
                 })}
               </div>
@@ -287,12 +315,16 @@ function LinkManagerDialogBody(props: BodyProps) {
               <fieldset>
                 <legend>分组可见范围</legend>
                 <div className="segmented segmented-two">
-                  <button type="button" className={scope === "public" ? "active" : ""} onClick={() => setScope("public")}>
-                    <Unlock theme="outline" size={14} />公开导航
-                  </button>
-                  <button type="button" className={scope === "private" ? "active" : ""} onClick={() => setScope("private")}>
-                    <Lock theme="outline" size={14} />私密导航（仅站长）
-                  </button>
+                  <AnimateIcon asChild>
+                    <button type="button" className={scope === "public" ? "active" : ""} onClick={() => setScope("public")}>
+                      <UnlockIcon size={14} />公开导航
+                    </button>
+                  </AnimateIcon>
+                  <AnimateIcon asChild>
+                    <button type="button" className={scope === "private" ? "active" : ""} onClick={() => setScope("private")}>
+                      <LockIcon size={14} />私密导航（仅站长）
+                    </button>
+                  </AnimateIcon>
                 </div>
               </fieldset>
             )}
@@ -337,12 +369,12 @@ function LinkManagerDialogBody(props: BodyProps) {
             <div className="icon-presets" aria-label="常用社交图标">{SOCIAL_ICON_PRESETS.map((icon) => <button key={icon} type="button" className={socialDraft.icon === icon ? "active" : ""} title={icon} onClick={() => setSocialDraft({ ...socialDraft, icon })}><DynamicIcon code={icon} size={21} /></button>)}</div>
           </>}
           <footer>
-            {onDelete ? <button type="button" className="delete-button" disabled={saving || importingFavicon} onClick={onDelete}><Delete theme="outline" size={17} />删除</button> : <span />}
+            {onDelete ? <AnimateIcon asChild><button type="button" className="delete-button" disabled={saving || importingFavicon} onClick={onDelete}><TrashIcon size={16} />删除</button></AnimateIcon> : <span />}
             <div><button type="button" className="cancel-button" disabled={saving || importingFavicon} onClick={onClose}>取消</button><button type="submit" className="primary-button" disabled={saving || importingFavicon}>{saving ? "保存中…" : importingFavicon ? "存储图标中…" : "保存"}</button></div>
           </footer>
         </form>
-      </section>
-    </div>,
+      </motion.section>
+    </motion.div>,
     document.body,
   );
 }

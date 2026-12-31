@@ -1,5 +1,5 @@
-import { Calendar, Delete, EditTwo, Plus } from "@icon-park/react";
 import { FormEvent, useMemo, useState } from "react";
+import { AnimateIcon, CalendarIcon, PencilIcon, PlusIcon, TrashIcon } from "@/components/icons";
 import { saveSiteContentSection } from "@/services/siteContentEditor";
 import { useAuthStore } from "@/stores/auth";
 import { useSiteContentStore } from "@/stores/siteContent";
@@ -121,18 +121,20 @@ export default function Countdowns() {
     <div className="countdowns">
       <div className="countdowns-header">
         <div className="title">
-          <Calendar theme="two-tone" size="22" fill={["var(--time-icon-one-color)", "var(--time-icon-two-color)"]} />
+          <CalendarIcon size={20} animateOnHover />
           <span>倒数日 / 纪念日</span>
         </div>
         {authenticated && (
-          <button
-            type="button"
-            className="add-trigger"
-            onClick={() => (formOpen ? resetForm() : setFormOpen(true))}
-          >
-            <Plus theme="outline" size={14} />
-            {formOpen ? "收起" : "新增"}
-          </button>
+          <AnimateIcon asChild>
+            <button
+              type="button"
+              className="add-trigger"
+              onClick={() => (formOpen ? resetForm() : setFormOpen(true))}
+            >
+              <PlusIcon size={14} />
+              {formOpen ? "收起" : "新增"}
+            </button>
+          </AnimateIcon>
         )}
       </div>
 
@@ -199,12 +201,16 @@ export default function Countdowns() {
                   </div>
                   {authenticated && (
                     <div className="countdown-actions">
-                      <button type="button" aria-label={`编辑 ${item.title}`} disabled={saving} onClick={() => openEdit(item)}>
-                        <EditTwo theme="outline" size={14} />
-                      </button>
-                      <button type="button" className="danger" aria-label={`删除 ${item.title}`} disabled={saving} onClick={() => void removeItem(item.id)}>
-                        <Delete theme="outline" size={14} />
-                      </button>
+                      <AnimateIcon asChild>
+                        <button type="button" aria-label={`编辑 ${item.title}`} disabled={saving} onClick={() => openEdit(item)}>
+                          <PencilIcon size={14} />
+                        </button>
+                      </AnimateIcon>
+                      <AnimateIcon asChild>
+                        <button type="button" className="danger" aria-label={`删除 ${item.title}`} disabled={saving} onClick={() => void removeItem(item.id)}>
+                          <TrashIcon size={14} />
+                        </button>
+                      </AnimateIcon>
                     </div>
                   )}
                 </div>

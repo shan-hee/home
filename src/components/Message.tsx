@@ -1,5 +1,6 @@
 import type { KeyboardEvent } from "react";
 import Hitokoto from "@/components/Hitokoto";
+import { AnimateIcon, FeatherEditIcon } from "@/components/icons";
 import { useMainStore } from "@/stores/main";
 import { useSiteContentStore } from "@/stores/siteContent";
 import { toast } from "@/ui/toast";
@@ -46,12 +47,11 @@ export default function Message({ onOpenOwnerPanel }: Props) {
             <span className="bg">{titleMain}</span>
             {titleSuffix && <span className="sm">.{titleSuffix}</span>}
           </span>
-          <button type="button" className="owner-entry" aria-label="打开所有者设置" title="编辑站点" onClick={onOpenOwnerPanel}>
-            <svg className="owner-entry-icon" viewBox="0 0 48 48" aria-hidden="true">
-              <path fill="currentColor" fillRule="evenodd" clipRule="evenodd" d="M38.9 6.4c-7.7.8-14.4 3.7-19.2 8.5-5.1 5.1-7.7 11.8-8.1 20.5l-3.4 3.4a1.7 1.7 0 0 0 2.4 2.4l3.4-3.4c8.7-.4 15.4-3 20.5-8.1 4.8-4.8 7.7-11.5 8.5-19.2.3-2.6-1.5-4.4-4.1-4.1ZM17.1 33.2c.7-6.6 2.8-11.5 6.5-15.2 3.6-3.6 8.4-5.9 14.2-7-1.1 5.9-3.4 10.6-7 14.2-3.7 3.7-8.6 5.8-15.2 6.5l8.8-8.8a1.7 1.7 0 1 0-2.4-2.4l-4.9 4.9v7.8Z" />
-              <path fill="currentColor" d="m11.1 8.2.8 2.3 2.3.8-2.3.8-.8 2.3-.8-2.3-2.3-.8 2.3-.8.8-2.3Zm7.2-4.1.5 1.5 1.5.5-1.5.5-.5 1.5-.5-1.5-1.5-.5 1.5-.5.5-1.5Z" />
-            </svg>
-          </button>
+          <AnimateIcon asChild>
+            <button type="button" className="owner-entry" aria-label="打开所有者设置" title="编辑站点" onClick={onOpenOwnerPanel}>
+              <FeatherEditIcon className="owner-entry-icon" size={34} />
+            </button>
+          </AnimateIcon>
         </div>
       </div>
       <div className="description" role="button" tabIndex={0} title="切换拓展盒子" onClick={changeBox} onKeyDown={onKeyDown}>

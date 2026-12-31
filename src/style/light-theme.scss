@@ -1,25 +1,54 @@
 [data-theme="light"] {
   color-scheme: light;
-  --background-color: rgba(245, 245, 245, 1);
-  --text-color: rgba(15, 15, 15, 1);
-  --card-background-color: rgba(245, 245, 245, 0.6);
-  --cards-background-color: rgba(245, 245, 245, 0.5);
-  --cards-backdrop-filter: blur(3px);
-  --social-background-color: rgba(245, 245, 245, 0.3);
-  --social-font-color: rgba(245, 245, 245, 1);
-  --player-control-color: rgba(15, 15, 15, 1);
-  --player-slider-main-color: rgba(15, 15, 15, 0.7);
-  --player-slider-runway-color: rgba(25, 35, 80, 0.3);
-  --close-icon-color: rgba(15, 15, 15, 0.2);
-  --footer-background-color: rgba(245, 245, 245, 0.6);
-  --footer-text-color: rgba(15, 15, 15, 1);
+  --background-color: #eef2f7;
+  --text-color: rgba(15, 23, 42, 0.94);
+
+  /* Layer 1: 主玻璃卡片（晶莹白玉磨砂 + 色彩折射 + 顶部高光边） */
+  --cards-background-color: rgba(252, 253, 255, 0.64);
+  --cards-background-hover: rgba(255, 255, 255, 0.76);
+  --cards-border-color: rgba(255, 255, 255, 0.64);
+  --cards-border-hover: rgba(255, 255, 255, 0.88);
+  --cards-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.86), inset 0 -1px 0 rgba(15, 23, 42, 0.05);
+  --cards-shadow: 0 10px 28px -8px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.07);
+  --cards-shadow-hover: 0 16px 36px -10px rgba(15, 23, 42, 0.22), 0 4px 10px rgba(15, 23, 42, 0.09);
+  --cards-backdrop-filter: blur(16px) saturate(178%);
+
+  /* Layer 2: 轻浮动胶囊 / 快捷条 / 社交条 */
+  --pill-background-color: rgba(252, 253, 255, 0.56);
+  --pill-background-hover: rgba(255, 255, 255, 0.72);
+  --pill-background-active: rgba(255, 255, 255, 0.9);
+  --pill-border-color: rgba(255, 255, 255, 0.62);
+  --pill-text-color: rgba(15, 23, 42, 0.76);
+  --pill-text-active: rgba(15, 23, 42, 0.96);
+  --pill-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.14);
+  --social-background-color: rgba(252, 253, 255, 0.44);
+  --social-font-color: rgba(255, 255, 255, 0.96);
+
+  /* Layer 3: 浮层 / 命令面板 / 弹窗 / 设置中心 */
+  --card-background-color: rgba(250, 252, 255, 0.84);
+  --popover-border-color: rgba(255, 255, 255, 0.78);
+  --popover-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.94);
+  --popover-shadow: 0 24px 56px -12px rgba(15, 23, 42, 0.24), 0 6px 18px rgba(15, 23, 42, 0.1);
+  --popover-backdrop-filter: blur(24px) saturate(185%);
+
+  /* 裸露在壁纸上的标题与图标名（清晰通透不生硬） */
+  --wallpaper-text-shadow: 0 1px 10px rgba(15, 23, 42, 0.42), 0 1px 2px rgba(15, 23, 42, 0.34);
+
+  /* 播放器、时光胶囊与底栏 */
+  --player-control-color: rgba(15, 23, 42, 0.92);
+  --player-slider-main-color: rgba(15, 23, 42, 0.74);
+  --player-slider-runway-color: rgba(15, 23, 42, 0.18);
+  --close-icon-color: rgba(15, 23, 42, 0.42);
+  --footer-background-color: rgba(250, 252, 255, 0.68);
+  --footer-border-color: rgba(255, 255, 255, 0.58);
+  --footer-text-color: rgba(15, 23, 42, 0.92);
   --time-icon-one-color: #192350e5;
   --time-icon-two-color: #00000020;
-  --time-progress-track-color: rgba(15, 15, 15, 0.2);
-  --time-progress-fill-color: rgba(15, 15, 15, 0.6);
-  --time-progress-text-color: rgba(245, 245, 245, 0.9);
-  --set-coll-background-color: rgba(245, 245, 245, 0.6);
-  --set-coll-background-ck-color: rgba(245, 245, 245, 0.4);
+  --time-progress-track-color: rgba(15, 23, 42, 0.13);
+  --time-progress-fill-color: rgba(15, 23, 42, 0.72);
+  --time-progress-text-color: rgba(250, 252, 255, 0.96);
+  --set-coll-background-color: rgba(255, 255, 255, 0.65);
+  --set-coll-background-ck-color: rgba(255, 255, 255, 0.46);
 
   a,
   p {

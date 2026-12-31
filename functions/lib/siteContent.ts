@@ -325,7 +325,7 @@ const preferences = (value: unknown) => {
     throw new ApiError(400, "INVALID_CONTENT", "壁纸切换时间应为 0 到 10080 分钟");
   }
   const wallpaperOverlayOpacity = value.wallpaperOverlayOpacity === undefined
-    ? 0.35
+    ? 0.18
     : Number(value.wallpaperOverlayOpacity);
   if (!Number.isFinite(wallpaperOverlayOpacity) || wallpaperOverlayOpacity < 0 || wallpaperOverlayOpacity > 0.85) {
     throw new ApiError(400, "INVALID_CONTENT", "背景遮罩浓度范围无效");

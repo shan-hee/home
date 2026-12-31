@@ -1,6 +1,8 @@
-import { Link, Lock } from "@icon-park/react";
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
 import type { WheelEvent } from "react";
+import { motion } from "motion/react";
+import { AnimateIcon, LinkIcon, LockIcon } from "@/components/icons";
+import { TAB_INDICATOR_TRANSITION } from "@/components/motion/presets";
 import SiteLinkIcon from "@/components/SiteLinkIcon";
 import { useAuthStore } from "@/stores/auth";
 import { usePrivateContentStore } from "@/stores/privateContent";
@@ -143,10 +145,12 @@ export default function Links() {
   return (
     <div className={`links${authenticated ? " is-managing" : ""}`}>
       <div className="line">
-        <div className="line-title">
-          <Link className="iconl" size={20} />
-          <span className="title text-truncate-ellipsis">网站列表</span>
-        </div>
+        <AnimateIcon asChild>
+          <div className="line-title">
+            <LinkIcon className="iconl" size={19} />
+            <span className="title text-truncate-ellipsis">网站列表</span>
+          </div>
+        </AnimateIcon>
         {showTabs && (
           <div className="links-tabs" role="tablist" aria-label="网站分类筛选">
             <button
@@ -156,7 +160,10 @@ export default function Links() {
               className={activeTab === LINKS_TAB_ALL ? "is-active" : undefined}
               onClick={() => setSelectedTab(LINKS_TAB_ALL)}
             >
-              全部
+              {activeTab === LINKS_TAB_ALL && (
+                <motion.span layoutId="links-active-tab" className="tab-pill-indicator" transition={TAB_INDICATOR_TRANSITION} />
+              )}
+              <span className="tab-label">全部</span>
             </button>
             {categories.map((category) => (
               <button
@@ -167,20 +174,30 @@ export default function Links() {
                 className={activeTab === category ? "is-active" : undefined}
                 onClick={() => setSelectedTab(category)}
               >
-                {category}
+                {activeTab === category && (
+                  <motion.span layoutId="links-active-tab" className="tab-pill-indicator" transition={TAB_INDICATOR_TRANSITION} />
+                )}
+                <span className="tab-label">{category}</span>
               </button>
             ))}
             {authenticated && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === LINKS_TAB_PRIVATE}
-                className={`private-tab${activeTab === LINKS_TAB_PRIVATE ? " is-active" : ""}`}
-                onClick={() => setSelectedTab(LINKS_TAB_PRIVATE)}
-              >
-                <Lock theme="outline" size={12} />
-                私密{privateLinks.length > 0 ? ` (${privateLinks.length})` : ""}
-              </button>
+              <AnimateIcon asChild>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === LINKS_TAB_PRIVATE}
+                  className={`private-tab${activeTab === LINKS_TAB_PRIVATE ? " is-active" : ""}`}
+                  onClick={() => setSelectedTab(LINKS_TAB_PRIVATE)}
+                >
+                  {activeTab === LINKS_TAB_PRIVATE && (
+                    <motion.span layoutId="links-active-tab" className="tab-pill-indicator" transition={TAB_INDICATOR_TRANSITION} />
+                  )}
+                  <span className="tab-label">
+                    <LockIcon size={12} />
+                    私密{privateLinks.length > 0 ? ` (${privateLinks.length})` : ""}
+                  </span>
+                </button>
+              </AnimateIcon>
             )}
           </div>
         )}

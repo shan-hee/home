@@ -1,9 +1,28 @@
-import { Aiming, Close, FullScreen, GoEnd, GoStart, LoopOnce, MusicList, MusicOne, OffScreen, Pause, PlayCycle, PlayOne, Search, Shuffle, TextMessage, VolumeMute, VolumeNotice, VolumeSmall } from "@icon-park/react";
 import { createPortal } from "react-dom";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { getMusicCatalog, resolveNeteaseLyrics, resolveNeteasePlaybackUrl } from "@/api";
 import type { MusicPlaylistSummary, PlaylistItem } from "@/api";
+import {
+  AnimateIcon,
+  AudioLinesIcon,
+  LocateIcon,
+  LyricsIcon,
+  MaximizeIcon,
+  MinimizeIcon,
+  MusicNoteIcon,
+  PauseIcon,
+  PlayIcon,
+  RepeatIcon,
+  SearchIcon,
+  ShuffleIcon,
+  SkipBackIcon,
+  SkipForwardIcon,
+  VolumeIcon,
+  XIcon,
+} from "@/components/icons";
+import { OVERLAY_TRANSITION, SPRING_SMOOTH } from "@/components/motion/presets";
 import PlayerSeekBar from "@/components/PlayerSeekBar";
 import ThemedSelect from "@/components/ThemedSelect";
 import VolumeSlider from "@/components/VolumeSlider";
@@ -35,10 +54,10 @@ const EMPTY_PLAYLIST: PlaylistItem[] = [];
 const EMPTY_LYRICS: LyricLine[] = [];
 const MAX_AUTO_SKIP_FAILURES = 3;
 
-const modes: Array<{ value: MainState["playerOrder"]; label: string; icon: typeof PlayCycle }> = [
-  { value: "list", label: "列表循环", icon: PlayCycle },
-  { value: "single", label: "单曲循环", icon: LoopOnce },
-  { value: "shuffle", label: "随机播放", icon: Shuffle },
+const modes: Array<{ value: MainState["playerOrder"]; label: string }> = [
+  { value: "list", label: "列表循环" },
+  { value: "single", label: "单曲循环" },
+  { value: "shuffle", label: "随机播放" },
 ];
 const musicServerLabels = {
   netease: "网易云音乐",
@@ -48,12 +67,12 @@ const musicServerLabels = {
   kuwo: "酷我音乐",
 } satisfies Record<MusicContentConfig["server"], string>;
 
-function PlaybackToggleIcon({ playing, size, strokeWidth }: { playing: boolean; size: number; strokeWidth?: number }) {
-  return playing ? <Pause theme="filled" size={size} strokeWidth={strokeWidth} fill="currentColor" /> : <PlayOne theme="filled" size={size} strokeWidth={strokeWidth} fill="currentColor" />;
+function PlaybackToggleIcon({ playing, size }: { playing: boolean; size: number }) {
+  return playing ? <PauseIcon size={size} /> : <PlayIcon size={size} />;
 }
 
 function QueueTrackCover({ track, playing = false }: { track: PlaylistItem; playing?: boolean }) {
-  return <span className="queue-track-cover" aria-hidden="true">{track.cover ? <img src={track.cover} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <span className="queue-cover-placeholder"><MusicOne theme="outline" size="24" /></span>}<span className="queue-track-action"><PlaybackToggleIcon playing={playing} size={22} /></span></span>;
+  return <span className="queue-track-cover" aria-hidden="true">{track.cover ? <img src={track.cover} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <span className="queue-cover-placeholder"><MusicNoteIcon size={20} /></span>}<span className="queue-track-action"><PlaybackToggleIcon playing={playing} size={18} /></span></span>;
 }
 
 function ConnectedPlayerSeekBar({ className, showTime = false, onSeek }: { className?: string; showTime?: boolean; onSeek: (value: number) => void }) {
@@ -106,11 +125,11 @@ interface CompactPlayerSurfaceProps {
 function CompactPlayerSurface({ onOpen, onToggle, onChange, onSeek, onToggleMute, onPreviewVolume, onSaveVolume, displayName, artist, volume, effectiveVolume, volumeIcon, playing, ready, hideProgress }: CompactPlayerSurfaceProps) {
   return <div className="compact-player">
     <div className="compact-controls">
-      <button type="button" aria-label="打开播放列表" onClick={onOpen}><MusicList theme="filled" size="24" strokeWidth={5} fill="currentColor" /></button>
-      <button type="button" aria-label="上一首" disabled={!ready} onClick={() => onChange(-1)}><GoStart theme="filled" size="27" strokeWidth={5} fill="currentColor" /></button>
-      <button type="button" className="compact-play" aria-label={playing ? "暂停" : "播放"} disabled={!ready} onClick={onToggle}><PlaybackToggleIcon playing={playing} size={34} strokeWidth={5} /></button>
-      <button type="button" aria-label="下一首" disabled={!ready} onClick={() => onChange(1)}><GoEnd theme="filled" size="27" strokeWidth={5} fill="currentColor" /></button>
-      <div className="volume-control compact-volume"><button type="button" aria-label={effectiveVolume === 0 ? "恢复音量" : "静音"} onClick={onToggleMute}>{volumeIcon}</button><div className="volume-popover"><VolumeSlider value={volume} onPreview={onPreviewVolume} onCommit={onSaveVolume} /></div></div>
+      <AnimateIcon asChild><button type="button" aria-label="打开播放列表" onClick={onOpen}><AudioLinesIcon size={21} /></button></AnimateIcon>
+      <AnimateIcon asChild><button type="button" aria-label="上一首" disabled={!ready} onClick={() => onChange(-1)}><SkipBackIcon size={22} /></button></AnimateIcon>
+      <AnimateIcon asChild><button type="button" className="compact-play" aria-label={playing ? "暂停" : "播放"} disabled={!ready} onClick={onToggle}><PlaybackToggleIcon playing={playing} size={27} /></button></AnimateIcon>
+      <AnimateIcon asChild><button type="button" aria-label="下一首" disabled={!ready} onClick={() => onChange(1)}><SkipForwardIcon size={22} /></button></AnimateIcon>
+      <div className="volume-control compact-volume"><AnimateIcon asChild><button type="button" aria-label={effectiveVolume === 0 ? "恢复音量" : "静音"} onClick={onToggleMute}>{volumeIcon}</button></AnimateIcon><div className="volume-popover"><VolumeSlider value={volume} onPreview={onPreviewVolume} onCommit={onSaveVolume} /></div></div>
     </div>
     <div className="compact-meta"><span className="track-name">{displayName}</span>{artist && <span className="track-artist">{artist}</span>}</div>
     <div className={`compact-seek-shell${hideProgress ? " is-hidden" : ""}`}><ConnectedPlayerSeekBar className="compact-seek" onSeek={onSeek} /></div>
@@ -990,46 +1009,115 @@ function Music() {
     }
   }, [patch, playbackUrl]);
 
-  const volumeIcon = resolvedEffectiveVolume === 0 ? <VolumeMute theme="filled" size="23" fill="currentColor" /> : resolvedEffectiveVolume < 0.7 ? <VolumeSmall theme="filled" size="23" fill="currentColor" /> : <VolumeNotice theme="filled" size="23" fill="currentColor" />;
+  const volumeLevel = resolvedEffectiveVolume === 0 ? "mute" : resolvedEffectiveVolume < 0.7 ? "low" : "high";
+  const volumeIcon = <VolumeIcon size={20} level={volumeLevel} />;
   const cycleMode = () => {
     const next = modes[(modes.findIndex((mode) => mode.value === order) + 1) % modes.length]!.value;
     patch({ playerOrder: next });
     persistPlayerPreferences({ playerOrder: next });
   };
-  const ModeIcon = currentMode.icon;
+  const modeIcon = order === "shuffle"
+    ? <ShuffleIcon size={20} />
+    : <RepeatIcon size={20} single={order === "single"} />;
 
-  const queue = queueOpen ? <div className={`queue-layer${fullscreen ? " is-fullscreen" : ""}`} onClick={() => patch({ musicBoxOpenState: false })}>
-    <aside className="queue-panel" role="dialog" aria-modal="true" aria-label="播放列表" onClick={(event) => event.stopPropagation()}>
-      <header><h2>播放列表</h2><button type="button" aria-label="关闭播放列表" onClick={() => patch({ musicBoxOpenState: false })}><Close theme="outline" size="24" fill="currentColor" /></button></header>
-      <div className="queue-content"><section className="queue-section">
-        <div ref={queuePlaylistPicker} className="queue-playlist-picker">{visiblePlaylistSummary?.cover ? <img src={visiblePlaylistSummary.cover} referrerPolicy="no-referrer" loading="lazy" decoding="async" alt="" /> : <span className="queue-playlist-cover"><MusicOne theme="outline" size="20" /></span>}<div className="queue-playlist-field"><span>当前歌单</span><ThemedSelect className="queue-playlist-select" value={visiblePlaylistId} ariaLabel="切换歌单" searchable searchPlaceholder="搜索歌单名称或 ID" menuAnchorRef={queuePlaylistPicker} options={playlists.map((item) => ({ value: item.id, label: item.name, imageUrl: item.cover, description: `${item.trackCount} 首 · ID ${item.id}` }))} onChange={showPlaylist} /></div><span className="queue-count">{visiblePlaylist.length || visiblePlaylistSummary?.trackCount || 0} 首</span></div>
-        {visiblePlaylist.length > 0 && (
-          <div className="queue-toolbar">
-            <label className="queue-search">
-              <Search theme="outline" size="15" />
-              <input value={queueFilter} placeholder="搜索歌名或歌手" aria-label="搜索当前歌单歌曲" onChange={(event) => setQueueFilter(event.target.value)} />
-            </label>
-            <button type="button" className="queue-locate-button" title="定位到当前播放歌曲" aria-label="定位到当前播放歌曲" disabled={!current} onClick={locateCurrentTrack}>
-              <Aiming theme="outline" size="16" />
+  const queue = (
+    <AnimatePresence>
+      {queueOpen && (
+        <motion.div
+          key="music-queue"
+          className={`queue-layer${fullscreen ? " is-fullscreen" : ""}`}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={OVERLAY_TRANSITION}
+          onClick={() => patch({ musicBoxOpenState: false })}
+        >
+          <motion.aside
+            className="queue-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label="播放列表"
+            initial={{ x: 42, opacity: 0 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: 32, opacity: 0 }}
+            transition={SPRING_SMOOTH}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header>
+              <h2>播放列表</h2>
+              <AnimateIcon asChild>
+                <button type="button" aria-label="关闭播放列表" onClick={() => patch({ musicBoxOpenState: false })}>
+                  <XIcon size={20} />
+                </button>
+              </AnimateIcon>
+            </header>
+            <div className="queue-content"><section className="queue-section">
+              <div ref={queuePlaylistPicker} className="queue-playlist-picker">{visiblePlaylistSummary?.cover ? <img src={visiblePlaylistSummary.cover} referrerPolicy="no-referrer" loading="lazy" decoding="async" alt="" /> : <span className="queue-playlist-cover"><MusicNoteIcon size={18} /></span>}<div className="queue-playlist-field"><span>当前歌单</span><ThemedSelect className="queue-playlist-select" value={visiblePlaylistId} ariaLabel="切换歌单" searchable searchPlaceholder="搜索歌单名称或 ID" menuAnchorRef={queuePlaylistPicker} options={playlists.map((item) => ({ value: item.id, label: item.name, imageUrl: item.cover, description: `${item.trackCount} 首 · ID ${item.id}` }))} onChange={showPlaylist} /></div><span className="queue-count">{visiblePlaylist.length || visiblePlaylistSummary?.trackCount || 0} 首</span></div>
+              {visiblePlaylist.length > 0 && (
+                <div className="queue-toolbar">
+                  <label className="queue-search">
+                    <SearchIcon size={15} />
+                    <input value={queueFilter} placeholder="搜索歌名或歌手" aria-label="搜索当前歌单歌曲" onChange={(event) => setQueueFilter(event.target.value)} />
+                  </label>
+                  <AnimateIcon asChild>
+                    <button type="button" className="queue-locate-button" title="定位到当前播放歌曲" aria-label="定位到当前播放歌曲" disabled={!current} onClick={locateCurrentTrack}>
+                      <LocateIcon size={16} />
+                    </button>
+                  </AnimateIcon>
+                </div>
+              )}
+              {loadingPlaylistId === visiblePlaylistId ? <p className="empty-queue">正在加载“{visiblePlaylistSummary?.name || "歌单"}”…</p> : playlistError ? <p className="empty-queue is-error">{playlistError}</p> : filteredVisibleTracks.length ? <div ref={queueTracksRef} className="queue-tracks">{filteredVisibleTracks.map(({ track, trackIndex }) => {
+                const isCurrent = visiblePlaylistId === playbackPlaylistId && trackIndex === index;
+                return <button key={`${trackIndex}-${track.id}`} type="button" className={`queue-track${isCurrent ? " is-current" : ""}`} aria-current={isCurrent ? "true" : undefined} aria-label={isCurrent ? playing ? `暂停 ${track.name}` : `播放 ${track.name}` : `播放 ${track.name}`} onClick={isCurrent ? toggle : () => selectFromQueue(trackIndex)}><QueueTrackCover track={track} playing={isCurrent && playing} /><span className="queue-track-info"><strong>{track.name}</strong><small>{track.artist || "未知歌手"}</small></span>{isCurrent && playing && <span className="playing-bars" aria-label="正在播放"><i /><i /><i /></span>}</button>;
+              })}</div> : <p className="empty-queue">{normalizedQueueFilter ? "没有匹配的歌曲" : "播放列表为空"}</p>}
+            </section></div>
+          </motion.aside>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+
+  const full = (
+    <AnimatePresence>
+      {fullscreen && (
+        <motion.section
+          key="music-fullscreen"
+          className="fullscreen-player"
+          role="dialog"
+          aria-modal="true"
+          aria-label="全屏音乐播放器"
+          initial={{ opacity: 0, scale: 1.02 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.99 }}
+          transition={OVERLAY_TRANSITION}
+        >
+          <div className="fullscreen-background" style={backgroundStyle} aria-hidden="true" />
+          <AnimateIcon asChild>
+            <button type="button" className="exit-fullscreen" aria-label="退出全屏播放器" onClick={() => patch({ playerFullscreen: false })}>
+              <MinimizeIcon size={22} />
             </button>
-          </div>
-        )}
-        {loadingPlaylistId === visiblePlaylistId ? <p className="empty-queue">正在加载“{visiblePlaylistSummary?.name || "歌单"}”…</p> : playlistError ? <p className="empty-queue is-error">{playlistError}</p> : filteredVisibleTracks.length ? <div ref={queueTracksRef} className="queue-tracks">{filteredVisibleTracks.map(({ track, trackIndex }) => {
-          const isCurrent = visiblePlaylistId === playbackPlaylistId && trackIndex === index;
-          return <button key={`${trackIndex}-${track.id}`} type="button" className={`queue-track${isCurrent ? " is-current" : ""}`} aria-current={isCurrent ? "true" : undefined} aria-label={isCurrent ? playing ? `暂停 ${track.name}` : `播放 ${track.name}` : `播放 ${track.name}`} onClick={isCurrent ? toggle : () => selectFromQueue(trackIndex)}><QueueTrackCover track={track} playing={isCurrent && playing} /><span className="queue-track-info"><strong>{track.name}</strong><small>{track.artist || "未知歌手"}</small></span>{isCurrent && playing && <span className="playing-bars" aria-label="正在播放"><i /><i /><i /></span>}</button>;
-        })}</div> : <p className="empty-queue">{normalizedQueueFilter ? "没有匹配的歌曲" : "播放列表为空"}</p>}
-      </section></div>
-    </aside>
-  </div> : null;
-
-  const full = fullscreen ? <section className="fullscreen-player" role="dialog" aria-modal="true" aria-label="全屏音乐播放器"><div className="fullscreen-background" style={backgroundStyle} aria-hidden="true" /><button type="button" className="exit-fullscreen" aria-label="退出全屏播放器" onClick={() => patch({ playerFullscreen: false })}><OffScreen theme="outline" size="26" fill="currentColor" /></button><div className="fullscreen-content"><header className="fullscreen-header"><h1>{displayName}</h1><p><span>歌手：{current?.artist || "未知歌手"}</span><span>来源：{musicServerLabels[musicConfig.server]}</span></p></header><div className="fullscreen-main"><div className="cover-area">{current?.cover ? <img src={current.cover} alt={`${displayName}封面`} loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <div className="cover-placeholder"><MusicOne theme="outline" size="72" fill="currentColor" /></div>}</div><KaraokeLyrics lyrics={lyrics} audio={audio} artist={current?.artist} onSeek={seek} /></div></div><footer className="fullscreen-controls"><button type="button" aria-label="上一首" disabled={!ready} onClick={() => change(-1)}><GoStart theme="filled" size="25" fill="currentColor" /></button><button type="button" className="fullscreen-play" aria-label={playing ? "暂停" : "播放"} disabled={!ready} onClick={toggle}><PlaybackToggleIcon playing={playing} size={28} /></button><button type="button" aria-label="下一首" disabled={!ready} onClick={() => change(1)}><GoEnd theme="filled" size="25" fill="currentColor" /></button><ConnectedPlayerSeekBar className="fullscreen-seek" showTime onSeek={seek} /><div className="volume-control fullscreen-volume"><button type="button" aria-label={resolvedEffectiveVolume === 0 ? "恢复音量" : "静音"} onClick={toggleMute}>{volumeIcon}</button><div className="volume-popover"><VolumeSlider value={effectiveDisplayVolume} onPreview={previewVolume} onCommit={saveVolume} /></div></div><button type="button" aria-label={`播放模式：${currentMode.label}`} title={`播放模式：${currentMode.label}`} onClick={cycleMode}><ModeIcon theme="outline" size="23" fill="currentColor" /></button><button type="button" aria-label="打开播放列表" onClick={openPlaylist}><MusicList theme="outline" size="24" fill="currentColor" /></button></footer></section> : null;
+          </AnimateIcon>
+          <div className="fullscreen-content"><header className="fullscreen-header"><h1>{displayName}</h1><p><span>歌手：{current?.artist || "未知歌手"}</span><span>来源：{musicServerLabels[musicConfig.server]}</span></p></header><div className="fullscreen-main"><div className="cover-area">{current?.cover ? <img src={current.cover} alt={`${displayName}封面`} loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <div className="cover-placeholder"><MusicNoteIcon size={64} /></div>}</div><KaraokeLyrics lyrics={lyrics} audio={audio} artist={current?.artist} onSeek={seek} /></div></div>
+          <footer className="fullscreen-controls">
+            <AnimateIcon asChild><button type="button" aria-label="上一首" disabled={!ready} onClick={() => change(-1)}><SkipBackIcon size={22} /></button></AnimateIcon>
+            <AnimateIcon asChild><button type="button" className="fullscreen-play" aria-label={playing ? "暂停" : "播放"} disabled={!ready} onClick={toggle}><PlaybackToggleIcon playing={playing} size={24} /></button></AnimateIcon>
+            <AnimateIcon asChild><button type="button" aria-label="下一首" disabled={!ready} onClick={() => change(1)}><SkipForwardIcon size={22} /></button></AnimateIcon>
+            <ConnectedPlayerSeekBar className="fullscreen-seek" showTime onSeek={seek} />
+            <div className="volume-control fullscreen-volume"><AnimateIcon asChild><button type="button" aria-label={resolvedEffectiveVolume === 0 ? "恢复音量" : "静音"} onClick={toggleMute}>{volumeIcon}</button></AnimateIcon><div className="volume-popover"><VolumeSlider value={effectiveDisplayVolume} onPreview={previewVolume} onCommit={saveVolume} /></div></div>
+            <AnimateIcon asChild><button type="button" aria-label={`播放模式：${currentMode.label}`} title={`播放模式：${currentMode.label}`} onClick={cycleMode}>{modeIcon}</button></AnimateIcon>
+            <AnimateIcon asChild><button type="button" aria-label="打开播放列表" onClick={openPlaylist}><AudioLinesIcon size={21} /></button></AnimateIcon>
+          </footer>
+        </motion.section>
+      )}
+    </AnimatePresence>
+  );
 
   return <>
     <FooterLyricSync lyrics={lyrics} trackName={current?.name} trackArtist={current?.artist} />
     <section className="music" aria-label="音乐播放器">
       <audio ref={audio} data-music-engine src={playbackUrl} preload="metadata" onLoadStart={handleLoadStart} onLoadedMetadata={handleDurationChange} onCanPlay={handleCanPlay} onTimeUpdate={handleTimeUpdate} onDurationChange={handleDurationChange} onPlay={handlePlay} onPlaying={handlePlaying} onPause={handlePause} onWaiting={handleWaiting} onEnded={handleEnded} onError={handlePlaybackError} />
-      <button type="button" className={`footer-player-button${footerShow ? " is-active" : ""}`} aria-pressed={footerShow} aria-label={footerShow ? "隐藏底栏歌词和进度" : "显示底栏歌词和进度"} onClick={() => patch({ footerPlayerShow: !footerShow })}><TextMessage theme="outline" size="20" strokeWidth={4} fill="currentColor" /></button>
-      <button type="button" className="fullscreen-button" aria-label="打开全屏播放器" onClick={() => patch({ playerFullscreen: true })}><FullScreen theme="filled" size="20" strokeWidth={5} fill="currentColor" /></button>
+      <AnimateIcon asChild><button type="button" className={`footer-player-button${footerShow ? " is-active" : ""}`} aria-pressed={footerShow} aria-label={footerShow ? "隐藏底栏歌词和进度" : "显示底栏歌词和进度"} onClick={() => patch({ footerPlayerShow: !footerShow })}><LyricsIcon size={18} /></button></AnimateIcon>
+      <AnimateIcon asChild><button type="button" className="fullscreen-button" aria-label="打开全屏播放器" onClick={() => patch({ playerFullscreen: true })}><MaximizeIcon size={18} /></button></AnimateIcon>
       {current ? <CompactPlayerSurface onOpen={openPlaylist} onToggle={toggle} onChange={change} onSeek={seek} onToggleMute={toggleMute} onPreviewVolume={previewVolume} onSaveVolume={saveVolume} displayName={displayName} artist={current.artist} volume={effectiveDisplayVolume} effectiveVolume={resolvedEffectiveVolume} volumeIcon={volumeIcon} playing={playing} ready={ready} hideProgress={footerActive} /> : <div className="player-loading" aria-live="polite">{error || "播放器加载中…"}</div>}
     </section>
     {typeof document !== "undefined" && createPortal(<>{full}{queue}</>, document.body)}

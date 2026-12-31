@@ -1,5 +1,7 @@
-import { CheckSmall, CloseSmall, EditTwo } from "@icon-park/react";
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import { motion } from "motion/react";
+import { AnimateIcon, CheckIcon, PencilIcon, XIcon } from "@/components/icons";
+import { TAB_INDICATOR_TRANSITION } from "@/components/motion/presets";
 import { ApiClientError, requestJson } from "@/services/apiClient";
 import { useAuthStore } from "@/stores/auth";
 import "@/components/SecuritySettings.scss";
@@ -215,8 +217,14 @@ export default function SecuritySettings({ onLoggedOut }: { onLoggedOut: () => v
     <section className="security-section">
       <div className="section-heading"><div><strong>登录设备</strong><small>可为设备设置易辨识的备注名；撤销设备会立即注销该设备上的所有会话</small></div><button type="button" className="text-button" disabled={loading} onClick={() => setReloadToken((value) => value + 1)}>{loading ? "加载中…" : "刷新"}</button></div>
       <div className="device-tabs" role="tablist" aria-label="登录设备状态">
-        <button type="button" role="tab" aria-selected={deviceTab === "available"} className={deviceTab === "available" ? "is-active" : ""} onClick={() => setDeviceTab("available")}>可用设备 <span>{availableDevices.length}</span></button>
-        <button type="button" role="tab" aria-selected={deviceTab === "revoked"} className={deviceTab === "revoked" ? "is-active" : ""} onClick={() => setDeviceTab("revoked")}>已撤销 <span>{revokedDevices.length}</span></button>
+        <button type="button" role="tab" aria-selected={deviceTab === "available"} className={deviceTab === "available" ? "is-active" : ""} onClick={() => setDeviceTab("available")}>
+          {deviceTab === "available" && <motion.span layoutId="device-status-tab" className="tab-slide-bg" transition={TAB_INDICATOR_TRANSITION} />}
+          <span className="tab-label">可用设备 <em>{availableDevices.length}</em></span>
+        </button>
+        <button type="button" role="tab" aria-selected={deviceTab === "revoked"} className={deviceTab === "revoked" ? "is-active" : ""} onClick={() => setDeviceTab("revoked")}>
+          {deviceTab === "revoked" && <motion.span layoutId="device-status-tab" className="tab-slide-bg" transition={TAB_INDICATOR_TRANSITION} />}
+          <span className="tab-label">已撤销 <em>{revokedDevices.length}</em></span>
+        </button>
       </div>
       {error
         ? <p className="inline-error">{error}</p>
@@ -236,8 +244,8 @@ export default function SecuritySettings({ onLoggedOut }: { onLoggedOut: () => v
                       aria-label="设备备注名"
                       onChange={(event) => setRenameDraft(event.target.value)}
                     />
-                    <button type="submit" className="icon-btn" aria-label="保存设备名" disabled={renamingBusy}><CheckSmall theme="outline" size={16} /></button>
-                    <button type="button" className="icon-btn" aria-label="取消重命名" disabled={renamingBusy} onClick={() => setRenamingId(null)}><CloseSmall theme="outline" size={16} /></button>
+                    <AnimateIcon asChild><button type="submit" className="icon-btn" aria-label="保存设备名" disabled={renamingBusy}><CheckIcon size={15} /></button></AnimateIcon>
+                    <AnimateIcon asChild><button type="button" className="icon-btn" aria-label="取消重命名" disabled={renamingBusy} onClick={() => setRenamingId(null)}><XIcon size={15} /></button></AnimateIcon>
                   </form>
                 ) : (
                   <strong>{device.name} {device.current && <span>当前设备</span>}</strong>
@@ -249,9 +257,11 @@ export default function SecuritySettings({ onLoggedOut }: { onLoggedOut: () => v
               ) : (
                 <div className="device-actions">
                   {renamingId !== device.id && (
-                    <button type="button" className="text-button" title="重命名设备" aria-label={`重命名 ${device.name}`} onClick={() => startRename(device)}>
-                      <EditTwo theme="outline" size={14} />
-                    </button>
+                    <AnimateIcon asChild>
+                      <button type="button" className="text-button" title="重命名设备" aria-label={`重命名 ${device.name}`} onClick={() => startRename(device)}>
+                        <PencilIcon size={14} />
+                      </button>
+                    </AnimateIcon>
                   )}
                   <button type="button" className="danger-button" disabled={revoking === device.id} onClick={() => void revoke(device)}>
                     {revoking === device.id ? "撤销中…" : "撤销"}

@@ -1,6 +1,8 @@
-import { CloseSmall, Remind } from "@icon-park/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "motion/react";
+import { AnimateIcon, BellIcon, XIcon } from "@/components/icons";
+import { POPOVER_TRANSITION } from "@/components/motion/presets";
 import { useSiteContentStore } from "@/stores/siteContent";
 import type { WeatherAlertsResponse, WeatherAlert, WeatherApiResponse } from "@/typings/weather";
 import "@/components/Weather.scss";
@@ -51,7 +53,7 @@ export default function Weather() {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<PopoverPosition | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const popoverRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLElement>(null);
 
   const updatePosition = useCallback(() => {
     const trigger = triggerRef.current;
@@ -180,41 +182,58 @@ export default function Weather() {
         <span>{loading ? "天气加载中…" : error || "天气数据获取失败"}</span>
       </div>
     )}
-    {isOpen && weather && position && createPortal(
-      <section ref={popoverRef} className="weather-popover cards" role="dialog" aria-label="天气详情" style={position}>
-        <header className="weather-popover-header">
-          <div>
-            <strong>{weather.city}</strong>
-            <small>{weather.weather} · {weather.temperature}℃</small>
-          </div>
-          <button type="button" aria-label="关闭天气详情" onClick={() => setOpen(false)}>
-            <CloseSmall theme="outline" size="18" />
-          </button>
-        </header>
-        <dl className="weather-metrics">
-          {weather.feelsLike !== undefined && <div><dt>体感</dt><dd>{weather.feelsLike}℃</dd></div>}
-          {weather.humidity !== undefined && <div><dt>湿度</dt><dd>{weather.humidity}%</dd></div>}
-          {weather.tempMin !== undefined && weather.tempMax !== undefined && <div><dt>今日温差</dt><dd>{weather.tempMin}℃ ~ {weather.tempMax}℃</dd></div>}
-          <div><dt>风力</dt><dd>{windText}</dd></div>
-        </dl>
-        {alerts.length > 0 && (
-          <div className="weather-alerts-list">
-            <h4><Remind theme="outline" size="14" /> 天气预警 ({alerts.length})</h4>
-            {alerts.map((alert) => (
-              <article key={alert.id} className={`weather-alert-card ${alertToneClass(alert.level)}`}>
-                <header>
-                  <strong>{alert.title}</strong>
-                  {alert.level && <span className="alert-level">{alert.level}</span>}
-                </header>
-                {(alert.startAt || alert.endAt) && (
-                  <small>{formatAlertTime(alert.startAt)}{alert.endAt ? ` 至 ${formatAlertTime(alert.endAt)}` : ""}</small>
-                )}
-                {alert.text && <p>{alert.text}</p>}
-              </article>
-            ))}
-          </div>
+    {createPortal(
+      <AnimatePresence>
+        {isOpen && weather && position && (
+          <motion.section
+            ref={popoverRef}
+            key="weather-popover"
+            className="weather-popover cards"
+            role="dialog"
+            aria-label="天气详情"
+            style={position}
+            initial={{ opacity: 0, scale: 0.96, y: position.bottom !== undefined ? 6 : -6 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: position.bottom !== undefined ? 4 : -4 }}
+            transition={POPOVER_TRANSITION}
+          >
+            <header className="weather-popover-header">
+              <div>
+                <strong>{weather.city}</strong>
+                <small>{weather.weather} · {weather.temperature}℃</small>
+              </div>
+              <AnimateIcon asChild>
+                <button type="button" aria-label="关闭天气详情" onClick={() => setOpen(false)}>
+                  <XIcon size={16} />
+                </button>
+              </AnimateIcon>
+            </header>
+            <dl className="weather-metrics">
+              {weather.feelsLike !== undefined && <div><dt>体感</dt><dd>{weather.feelsLike}℃</dd></div>}
+              {weather.humidity !== undefined && <div><dt>湿度</dt><dd>{weather.humidity}%</dd></div>}
+              {weather.tempMin !== undefined && weather.tempMax !== undefined && <div><dt>今日温差</dt><dd>{weather.tempMin}℃ ~ {weather.tempMax}℃</dd></div>}
+              <div><dt>风力</dt><dd>{windText}</dd></div>
+            </dl>
+            {alerts.length > 0 && (
+              <div className="weather-alerts-list">
+                <h4><BellIcon size={14} animateOnHover /> 天气预警 ({alerts.length})</h4>
+                {alerts.map((alert) => (
+                  <article key={alert.id} className={`weather-alert-card ${alertToneClass(alert.level)}`}>
+                    <header>
+                      <strong>{alert.title}</strong>
+                      {alert.level && <span className="alert-level">{alert.level}</span>}
+                    </header>
+                    {(alert.startAt || alert.endAt) && (
+                      <small>{formatAlertTime(alert.startAt)}{alert.endAt ? ` 至 ${formatAlertTime(alert.endAt)}` : ""}</small>
+                    )}
+                    {alert.text && <p>{alert.text}</p>}
+                  </article>
+                ))}
+              </div>
+            )}
+          </motion.section>
         )}
-      </section>,
+      </AnimatePresence>,
       document.body,
     )}
   </div>;

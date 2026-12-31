@@ -1,7 +1,8 @@
-import { CloseSmall, HamburgerButton } from "@icon-park/react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, MotionConfig } from "motion/react";
 import Background from "@/components/Background";
 import Footer from "@/components/Footer";
+import { AnimateIcon, MenuIcon, XIcon } from "@/components/icons";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
 import { useTheme } from "@/composables/useTheme";
 import { useAuthStore } from "@/stores/auth";
@@ -83,30 +84,46 @@ export default function App() {
 
   useEffect(() => { if (innerWidth !== null && innerWidth < 721) patch({ boxOpenState: false }); }, [innerWidth, patch]);
 
-  return <>
-    <Background onLoadComplete={loadComplete} />
-    <main id="main" className={settingsExpanded ? "settings-open" : undefined}>
-      <div className="page-container">
-        <section className={`all${settingsExpanded ? " is-settings-hidden" : ""}`} aria-hidden={settingsExpanded || undefined} inert={settingsExpanded}>
-          <MainLeft onOpenOwnerPanel={openOwner} />
-          <MainRight boxOpen={boxOpen} ownerPanelOpen={effectiveOwnerPanel && !settingsExpanded} onCloseOwnerPanel={closeOwner} />
-          {boxOpen && <Suspense fallback={null}><Box /></Suspense>}
-        </section>
-        {settingsExpanded && <section className="owner-settings-view"><Suspense fallback={null}><OwnerPanel onClose={closeOwner} /></Suspense></section>}
-      </div>
-      <div className="page-chrome" aria-hidden={settingsExpanded || undefined} inert={settingsExpanded}>
-        <ThemeSwitcher />
-        <button type="button" className="menu" aria-label={mobileOpen ? "关闭移动菜单" : "打开移动菜单"} onClick={() => patch({ mobileOpenState: !mobileOpen })}>{mobileOpen ? <CloseSmall theme="outline" size="24" /> : <HamburgerButton theme="outline" size="24" />}</button>
-        <Footer className="f-ter" hidden={settingsExpanded} />
-      </div>
-    </main>
-    {commandPaletteOpen && (
-      <Suspense fallback={null}>
-        <CommandPalette
-          onClose={() => patch({ commandPaletteOpen: false })}
-          onOpenOwnerPanel={openOwner}
-        />
-      </Suspense>
-    )}
-  </>;
+  return (
+    <MotionConfig reducedMotion="user">
+      <Background onLoadComplete={loadComplete} />
+      <main id="main" className={settingsExpanded ? "settings-open" : undefined}>
+        <div className="page-container">
+          <section className={`all${settingsExpanded ? " is-settings-hidden" : ""}`} aria-hidden={settingsExpanded || undefined} inert={settingsExpanded}>
+            <MainLeft onOpenOwnerPanel={openOwner} />
+            <MainRight boxOpen={boxOpen} ownerPanelOpen={effectiveOwnerPanel && !settingsExpanded} onCloseOwnerPanel={closeOwner} />
+            <AnimatePresence>
+              {boxOpen && <Suspense key="box-drawer" fallback={null}><Box /></Suspense>}
+            </AnimatePresence>
+          </section>
+          <AnimatePresence>
+            {settingsExpanded && (
+              <section key="owner-settings" className="owner-settings-view">
+                <Suspense fallback={null}><OwnerPanel onClose={closeOwner} /></Suspense>
+              </section>
+            )}
+          </AnimatePresence>
+        </div>
+        <div className="page-chrome" aria-hidden={settingsExpanded || undefined} inert={settingsExpanded}>
+          <ThemeSwitcher />
+          <AnimateIcon asChild>
+            <button type="button" className="menu" aria-label={mobileOpen ? "关闭移动菜单" : "打开移动菜单"} onClick={() => patch({ mobileOpenState: !mobileOpen })}>
+              {mobileOpen ? <XIcon size={20} /> : <MenuIcon size={20} />}
+            </button>
+          </AnimateIcon>
+          <Footer className="f-ter" hidden={settingsExpanded} />
+        </div>
+      </main>
+      <AnimatePresence>
+        {commandPaletteOpen && (
+          <Suspense key="command-palette" fallback={null}>
+            <CommandPalette
+              onClose={() => patch({ commandPaletteOpen: false })}
+              onOpenOwnerPanel={openOwner}
+            />
+          </Suspense>
+        )}
+      </AnimatePresence>
+    </MotionConfig>
+  );
 }

@@ -255,8 +255,13 @@ export default defineConfig({
               priority: 20,
             },
             {
+              name: "vendor-motion",
+              test: /[\\/]node_modules[\\/](?:motion|motion-dom|motion-utils|framer-motion)[\\/]/,
+              priority: 18,
+            },
+            {
               name: "vendor-icons",
-              test: /[\\/]node_modules[\\/](?:@icon-park|@iconify)[\\/]/,
+              test: /[\\/]node_modules[\\/]@iconify[\\/]/,
               priority: 15,
             },
           ],

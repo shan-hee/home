@@ -1,4 +1,3 @@
-import { AddOne } from "@icon-park/react";
 import { DndContext, DragOverlay, closestCenter, useSensor, useSensors } from "@dnd-kit/core";
 import type { DragEndEvent, DragStartEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, rectSortingStrategy, useSortable } from "@dnd-kit/sortable";
@@ -6,6 +5,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, WheelEvent } from "react";
 import { createPortal } from "react-dom";
+import { AnimateIcon, PlusIcon } from "@/components/icons";
 import ItemContextMenu from "@/components/ItemContextMenu";
 import LinkManagerDialog, { type LinkScope } from "@/components/LinkManagerDialog";
 import { LINKS_TAB_ALL, LINKS_TAB_PRIVATE } from "@/components/Links";
@@ -438,16 +438,18 @@ export default function LinksSortableGrid({
                       {showAdd && (
                         <div className="link-column add-column">
                           <div className="item">
-                            <button
-                              type="button"
-                              className="site-icon cards add-link"
-                              disabled={saving}
-                              aria-label={isPrivateTab ? "添加私密网站" : "添加网站"}
-                              title={isPrivateTab ? "添加私密网站" : "添加网站"}
-                              onClick={openAddDialog}
-                            >
-                              <AddOne theme="outline" size={29} />
-                            </button>
+                            <AnimateIcon asChild>
+                              <button
+                                type="button"
+                                className="site-icon cards add-link"
+                                disabled={saving}
+                                aria-label={isPrivateTab ? "添加私密网站" : "添加网站"}
+                                title={isPrivateTab ? "添加私密网站" : "添加网站"}
+                                onClick={openAddDialog}
+                              >
+                                <PlusIcon size={25} />
+                              </button>
+                            </AnimateIcon>
                             <span className="name">{isPrivateTab ? "添加私密" : "添加网站"}</span>
                           </div>
                         </div>

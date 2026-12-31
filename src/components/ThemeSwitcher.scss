@@ -2,16 +2,34 @@
   position: fixed;
   top: 18px;
   right: 18px;
-  z-index: 3;
-  padding: 3px;
-  color: var(--text-color);
+  z-index: 5;
+  padding: 4px;
+  border-radius: 12px;
+  color: var(--pill-text-active);
+  background: transparent;
+  border: 1px solid transparent;
+  transition:
+    background-color 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    backdrop-filter 0.26s ease;
 
   &:hover,
   &:focus-within,
   &.is-open,
   &.is-pinned {
+    background: var(--pill-background-color);
+    border-color: var(--pill-border-color);
+    box-shadow: var(--cards-highlight), var(--pill-shadow);
+    -webkit-backdrop-filter: blur(18px) saturate(170%);
+    backdrop-filter: blur(18px) saturate(170%);
+
+    .theme-trigger {
+      opacity: 0.92;
+    }
+
     .theme-options {
-      width: 186px;
+      width: 190px;
       opacity: 1;
       visibility: visible;
       pointer-events: auto;
@@ -19,11 +37,17 @@
     }
 
     .effect-options {
-      height: 226px;
+      height: 234px;
+      padding: 4px;
       opacity: 1;
       visibility: visible;
       pointer-events: auto;
       transform: translateY(0);
+      background: var(--pill-background-color);
+      border-color: var(--pill-border-color);
+      box-shadow: var(--cards-highlight), var(--pill-shadow);
+      -webkit-backdrop-filter: blur(18px) saturate(170%);
+      backdrop-filter: blur(18px) saturate(170%);
     }
   }
 }
@@ -43,29 +67,42 @@
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   color: inherit;
   background: transparent;
   cursor: pointer;
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition: opacity 0.2s ease, background-color 0.2s ease;
 
   &:hover {
-    opacity: 0.72;
+    opacity: 1;
+    background: rgba(from currentColor r g b / 0.1);
   }
 
   &:focus-visible {
-    opacity: 0.92;
-    outline: 2px solid rgba(from currentColor r g b / 0.55);
+    opacity: 1;
+    outline: 2px solid rgba(from currentColor r g b / 0.45);
     outline-offset: -2px;
-  }
-
-  &:active {
-    transform: scale(0.9);
   }
 }
 
 .theme-trigger {
-  opacity: 0.28;
+  opacity: 0.72;
+  background: var(--pill-background-color);
+  border: 1px solid var(--pill-border-color);
+  box-shadow: var(--pill-shadow);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+
+  .theme-switcher:hover &,
+  .theme-switcher:focus-within &,
+  .theme-switcher.is-open &,
+  .theme-switcher.is-pinned & {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 .theme-options {
@@ -79,40 +116,45 @@
   pointer-events: none;
   transform: translateX(8px);
   transition:
-    width 0.28s ease,
-    opacity 0.2s ease,
-    visibility 0.2s ease,
-    transform 0.28s ease;
+    width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease,
+    visibility 0.22s ease,
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .effect-options {
   position: absolute;
-  top: 40px;
-  right: 3px;
-  width: 34px;
+  top: 48px;
+  right: 0;
+  width: 44px;
   height: 0;
+  padding: 0 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
+  border-radius: 12px;
+  border: 1px solid transparent;
   overflow: hidden;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transform: translateY(-8px);
+  transform: translateY(-6px);
   transition:
-    height 0.28s ease,
-    opacity 0.2s ease,
-    visibility 0.2s ease,
-    transform 0.28s ease;
+    height 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.25s ease,
+    opacity 0.22s ease,
+    visibility 0.22s ease,
+    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .switcher-option {
-  opacity: 0.4;
+  opacity: 0.68;
 
   &.is-active {
-    opacity: 0.82;
-    background: rgba(from currentColor r g b / 0.1);
+    opacity: 1;
+    background: var(--pill-background-active);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
   }
 }
 
@@ -126,7 +168,11 @@
     &.is-open,
     &.is-pinned {
       .theme-options {
-        width: 178px;
+        width: 182px;
+      }
+
+      .effect-options {
+        height: 222px;
       }
     }
   }
@@ -134,13 +180,6 @@
   .theme-options,
   .effect-options {
     gap: 2px;
-  }
-
-  .theme-switcher:hover,
-  .theme-switcher:focus-within,
-  .theme-switcher.is-open,
-  .theme-switcher.is-pinned {
-    .effect-options { height: 214px; }
   }
 }
 

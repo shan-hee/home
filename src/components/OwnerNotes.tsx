@@ -1,5 +1,5 @@
-import { CheckOne, Delete, Lock, Notes, Plus, Round } from "@icon-park/react";
 import { FormEvent, KeyboardEvent, useState } from "react";
+import { AnimateIcon, CircleCheckIcon, LockIcon, NotebookIcon, PlusIcon, TrashIcon } from "@/components/icons";
 import { savePrivateContentSection } from "@/services/siteContentEditor";
 import { usePrivateContentStore } from "@/stores/privateContent";
 import type { OwnerNotesConfig, OwnerTodoItem } from "@/typings/siteContent";
@@ -100,10 +100,10 @@ export default function OwnerNotes() {
     <div className="owner-notes">
       <div className="notes-header">
         <div className="title">
-          <Notes theme="two-tone" size="22" fill={["var(--time-icon-one-color)", "var(--time-icon-two-color)"]} />
+          <NotebookIcon size={20} animateOnHover />
           <span>便签与待办</span>
         </div>
-        <span className="private-pill"><Lock theme="outline" size={12} />仅站长可见</span>
+        <span className="private-pill"><LockIcon size={12} />仅站长可见</span>
       </div>
 
       <section className="notes-block">
@@ -123,33 +123,39 @@ export default function OwnerNotes() {
             placeholder="记一条待办，回车添加…"
             onChange={(event) => setNewTodoText(event.target.value)}
           />
-          <button type="submit" disabled={saving || !newTodoText.trim()} aria-label="添加待办">
-            <Plus theme="outline" size={16} />
-          </button>
+          <AnimateIcon asChild>
+            <button type="submit" disabled={saving || !newTodoText.trim()} aria-label="添加待办">
+              <PlusIcon size={15} />
+            </button>
+          </AnimateIcon>
         </form>
         {ownerNotes.todos.length > 0 && (
           <ul className="todo-list">
             {ownerNotes.todos.map((item) => (
               <li key={item.id} className={item.done ? "is-done" : undefined}>
-                <button
-                  type="button"
-                  className="todo-toggle"
-                  disabled={saving}
-                  aria-label={item.done ? `标记「${item.text}」为未完成` : `完成「${item.text}」`}
-                  onClick={() => void toggleTodo(item.id)}
-                >
-                  {item.done ? <CheckOne theme="filled" size={16} /> : <Round theme="outline" size={16} />}
-                  <span>{item.text}</span>
-                </button>
-                <button
-                  type="button"
-                  className="todo-delete"
-                  disabled={saving}
-                  aria-label={`删除「${item.text}」`}
-                  onClick={() => void removeTodo(item.id)}
-                >
-                  <Delete theme="outline" size={14} />
-                </button>
+                <AnimateIcon asChild>
+                  <button
+                    type="button"
+                    className="todo-toggle"
+                    disabled={saving}
+                    aria-label={item.done ? `标记「${item.text}」为未完成` : `完成「${item.text}」`}
+                    onClick={() => void toggleTodo(item.id)}
+                  >
+                    <CircleCheckIcon size={16} checked={item.done} />
+                    <span>{item.text}</span>
+                  </button>
+                </AnimateIcon>
+                <AnimateIcon asChild>
+                  <button
+                    type="button"
+                    className="todo-delete"
+                    disabled={saving}
+                    aria-label={`删除「${item.text}」`}
+                    onClick={() => void removeTodo(item.id)}
+                  >
+                    <TrashIcon size={14} />
+                  </button>
+                </AnimateIcon>
               </li>
             ))}
           </ul>

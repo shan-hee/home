@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { HourglassFull } from "@icon-park/react";
+import { HourglassIcon } from "@/components/icons";
 import { getTimeCapsule, siteDateStatistics } from "@/utils/getTime";
 import { useSiteContentStore } from "@/stores/siteContent";
 import "@/components/TimeCapsule.scss";
@@ -19,7 +19,7 @@ export default function TimeCapsule() {
 
   return (
     <div className="time-capsule">
-      <div className="title"><HourglassFull theme="two-tone" size="24" fill={["var(--time-icon-one-color)", "var(--time-icon-two-color)"]} /><span>时光胶囊</span></div>
+      <div className="title"><HourglassIcon size={21} animateOnHover /><span>时光胶囊</span></div>
       <div className="all-capsule">
         {Object.entries(timeData).map(([tag, item]) => (
           <div key={tag} className="capsule-item">

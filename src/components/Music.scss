@@ -49,22 +49,16 @@
 .music button,
 .fullscreen-player button,
 .queue-panel > header button {
+  border-radius: 8px;
+  transition: opacity 0.2s ease, background-color 0.2s ease;
+
   &:not(:disabled):hover {
     opacity: 1;
-
-    > .i-icon,
-    > svg {
-      transform: scale(1.1);
-    }
+    background: rgba(from currentColor r g b / 0.1);
   }
 
   &:not(:disabled):active {
-    opacity: 0.5;
-
-    > .i-icon,
-    > svg {
-      transform: scale(0.8);
-    }
+    opacity: 0.72;
   }
 }
 

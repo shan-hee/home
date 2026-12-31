@@ -1,5 +1,21 @@
-import { ArrowRight, BackOne, CloseSmall, Devices, IdCardH, Info, Logout, Music, PictureAlbum, Quote, SettingTwo, Sync } from "@icon-park/react";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
+import {
+  AnimateIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  IdCardIcon,
+  ImageIcon,
+  InfoIcon,
+  LaptopIcon,
+  LogOutIcon,
+  MusicNoteIcon,
+  QuoteIcon,
+  RefreshIcon,
+  SettingsIcon,
+  XIcon,
+} from "@/components/icons";
+import { POPOVER_TRANSITION, TAB_INDICATOR_TRANSITION } from "@/components/motion/presets";
 import { ApiClientError } from "@/services/apiClient";
 import { useAuthStore } from "@/stores/auth";
 import { getAdminOfflineLabel, useAdminOfflineStore } from "@/stores/adminOffline";
@@ -9,13 +25,13 @@ import "@/components/OwnerPanel.scss";
 
 type Tab = ContentSettingsView | "security";
 const tabs = [
-  { key: "general", label: "常规设置", icon: SettingTwo },
-  { key: "wallpaper", label: "壁纸管理", icon: PictureAlbum },
-  { key: "profile", label: "站点资料", icon: IdCardH },
-  { key: "music", label: "音乐设置", icon: Music },
-  { key: "hitokoto", label: "一言设置", icon: Quote },
-  { key: "security", label: "设备安全", icon: Devices },
-  { key: "about", label: "关于", icon: Info },
+  { key: "general", label: "常规设置", icon: SettingsIcon },
+  { key: "wallpaper", label: "壁纸管理", icon: ImageIcon },
+  { key: "profile", label: "站点资料", icon: IdCardIcon },
+  { key: "music", label: "音乐设置", icon: MusicNoteIcon },
+  { key: "hitokoto", label: "一言设置", icon: QuoteIcon },
+  { key: "security", label: "设备安全", icon: LaptopIcon },
+  { key: "about", label: "关于", icon: InfoIcon },
 ] as const;
 
 export default function OwnerPanel({ onClose }: { onClose: () => void }) {
@@ -85,65 +101,102 @@ export default function OwnerPanel({ onClose }: { onClose: () => void }) {
   };
 
   if (!authenticated) {
-    return <section className="owner-panel cards is-login">
-      <header className="panel-header">
-        <button type="button" className="icon-button" aria-label="返回主页内容" onClick={onClose}><BackOne theme="outline" size="22" /></button>
-        <span>管理员登录</span>
-        <span className="header-spacer" aria-hidden="true" />
-      </header>
-      {status === "checking" ? <div className="panel-state" aria-live="polite">正在确认登录状态…</div> : <form className="login-form" onSubmit={(event) => void login(event)}>
-        <div className={`password-control${error ? " invalid" : ""}`}>
-          <input id="owner-password" ref={input} value={password} type="password" autoComplete="off" placeholder="请输入密码" aria-label="管理员密码" disabled={submitting} aria-invalid={Boolean(error)} aria-describedby={error ? "owner-login-error" : undefined} onChange={(event) => { setPassword(event.target.value); if (event.target.value) setError(""); }} />
-          <button type="submit" aria-label="登录" disabled={submitting || !password}><ArrowRight theme="outline" size="21" /></button>
-        </div>
-        <p id="owner-login-error" className="login-error" role="alert" aria-live="polite">{error}</p>
-      </form>}
-    </section>;
+    return (
+      <motion.section
+        className="owner-panel cards is-login"
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={POPOVER_TRANSITION}
+      >
+        <header className="panel-header">
+          <AnimateIcon asChild>
+            <button type="button" className="icon-button" aria-label="返回主页内容" onClick={onClose}>
+              <ArrowLeftIcon size={19} />
+            </button>
+          </AnimateIcon>
+          <span>管理员登录</span>
+          <span className="header-spacer" aria-hidden="true" />
+        </header>
+        {status === "checking" ? <div className="panel-state" aria-live="polite">正在确认登录状态…</div> : <form className="login-form" onSubmit={(event) => void login(event)}>
+          <div className={`password-control${error ? " invalid" : ""}`}>
+            <input id="owner-password" ref={input} value={password} type="password" autoComplete="off" placeholder="请输入密码" aria-label="管理员密码" disabled={submitting} aria-invalid={Boolean(error)} aria-describedby={error ? "owner-login-error" : undefined} onChange={(event) => { setPassword(event.target.value); if (event.target.value) setError(""); }} />
+            <AnimateIcon asChild>
+              <button type="submit" aria-label="登录" disabled={submitting || !password}><ArrowRightIcon size={19} /></button>
+            </AnimateIcon>
+          </div>
+          <p id="owner-login-error" className="login-error" role="alert" aria-live="polite">{error}</p>
+        </form>}
+      </motion.section>
+    );
   }
 
   const activeTab = tabs.find((item) => item.key === tab)!;
-  return <section className="owner-panel cards">
-    <div className="owner-shell">
-      <aside className="settings-sidebar">
-        <div className="sidebar-heading">
-          <strong>设置</strong>
-          <div className="session-summary" aria-live="polite">
-            <Sync theme="outline" size="18" />
-            <span><strong>{offlineOwner ? "离线编辑模式" : getAdminOfflineLabel({ flushing, pendingCount, conflictCount })}</strong><small>{device?.name || "当前设备"}</small></span>
+  return (
+    <motion.section
+      className="owner-panel cards"
+      initial={{ opacity: 0, scale: 0.97, y: 10 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.98, y: 6 }}
+      transition={POPOVER_TRANSITION}
+    >
+      <div className="owner-shell">
+        <aside className="settings-sidebar">
+          <div className="sidebar-heading">
+            <strong>设置</strong>
+            <div className="session-summary" aria-live="polite">
+              <RefreshIcon size={16} spin={flushing} />
+              <span><strong>{offlineOwner ? "离线编辑模式" : getAdminOfflineLabel({ flushing, pendingCount, conflictCount })}</strong><small>{device?.name || "当前设备"}</small></span>
+            </div>
+          </div>
+          <nav className="settings-tabs" aria-label="设置分类">
+            {tabs.map((item) => {
+              const Icon = item.icon;
+              const isActive = tab === item.key;
+              const hasDraft = item.key !== "security" && dirtyViews.includes(item.key);
+              return (
+                <AnimateIcon key={item.key} asChild>
+                  <button
+                    type="button"
+                    disabled={offlineOwner && item.key === "security"}
+                    className={isActive ? "active" : ""}
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={() => { setTab(item.key); if (item.key !== "security") setContentTab(item.key); }}
+                  >
+                    {isActive && (
+                      <motion.span layoutId="owner-active-tab" className="tab-active-bg" transition={TAB_INDICATOR_TRANSITION} />
+                    )}
+                    <span className="tab-content">
+                      <Icon size={18} />
+                      <span>{item.label}</span>
+                      {hasDraft && <i className="dirty-dot" title="有未保存草稿" aria-label="有未保存草稿" />}
+                    </span>
+                  </button>
+                </AnimateIcon>
+              );
+            })}
+          </nav>
+          <AnimateIcon asChild>
+            <button type="button" className="sidebar-logout" aria-label="退出登录" title="退出登录" disabled={loggingOut || offlineOwner} onClick={() => void logout()}>
+              <LogOutIcon size={18} />
+              <span>{offlineOwner ? "离线状态" : loggingOut ? "退出中…" : "退出登录"}</span>
+            </button>
+          </AnimateIcon>
+        </aside>
+        <div className="settings-main">
+          <header className="settings-main-header">
+            <h2>{activeTab.label}</h2>
+            <AnimateIcon asChild>
+              <button type="button" className="icon-button" aria-label="关闭设置" title="关闭设置" onClick={onClose}>
+                <XIcon size={20} />
+              </button>
+            </AnimateIcon>
+          </header>
+          <div className="settings-content">
+            <div hidden={tab === "security"}><ContentSettings view={contentTab} onDirtyViewsChange={handleDirtyViewsChange} /></div>
+            {tab === "security" && <SecuritySettings onLoggedOut={() => { setTab("general"); setContentTab("general"); setDirtyViews([]); }} />}
           </div>
         </div>
-        <nav className="settings-tabs" aria-label="设置分类">
-          {tabs.map((item) => {
-            const Icon = item.icon;
-            const hasDraft = item.key !== "security" && dirtyViews.includes(item.key);
-            return (
-              <button
-                key={item.key}
-                type="button"
-                disabled={offlineOwner && item.key === "security"}
-                className={tab === item.key ? "active" : ""}
-                aria-current={tab === item.key ? "page" : undefined}
-                onClick={() => { setTab(item.key); if (item.key !== "security") setContentTab(item.key); }}
-              >
-                <Icon theme="outline" size="19" />
-                <span>{item.label}</span>
-                {hasDraft && <i className="dirty-dot" title="有未保存草稿" aria-label="有未保存草稿" />}
-              </button>
-            );
-          })}
-        </nav>
-        <button type="button" className="sidebar-logout" aria-label="退出登录" title="退出登录" disabled={loggingOut || offlineOwner} onClick={() => void logout()}><Logout theme="outline" size="19" /><span>{offlineOwner ? "离线状态" : loggingOut ? "退出中…" : "退出登录"}</span></button>
-      </aside>
-      <div className="settings-main">
-        <header className="settings-main-header">
-          <h2>{activeTab.label}</h2>
-          <button type="button" className="icon-button" aria-label="关闭设置" title="关闭设置" onClick={onClose}><CloseSmall theme="outline" size="23" /></button>
-        </header>
-        <div className="settings-content">
-          <div hidden={tab === "security"}><ContentSettings view={contentTab} onDirtyViewsChange={handleDirtyViewsChange} /></div>
-          {tab === "security" && <SecuritySettings onLoggedOut={() => { setTab("general"); setContentTab("general"); setDirtyViews([]); }} />}
-        </div>
       </div>
-    </div>
-  </section>;
+    </motion.section>
+  );
 }

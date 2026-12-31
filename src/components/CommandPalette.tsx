@@ -1,23 +1,26 @@
-import {
-  Effects,
-  GoEnd,
-  GoStart,
-  HourglassFull,
-  Link,
-  Lock,
-  Moon,
-  Music,
-  Pause,
-  Picture,
-  PlayOne,
-  Search,
-  SettingTwo,
-  Sun,
-  System,
-  Time,
-} from "@icon-park/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { motion } from "motion/react";
+import {
+  AnimateIcon,
+  ClockIcon,
+  HourglassIcon,
+  ImageIcon,
+  LinkIcon,
+  LockIcon,
+  MonitorIcon,
+  MoonIcon,
+  MusicNoteIcon,
+  PauseIcon,
+  PlayIcon,
+  SearchIcon,
+  SettingsIcon,
+  SkipBackIcon,
+  SkipForwardIcon,
+  SparklesIcon,
+  SunIcon,
+} from "@/components/icons";
+import { OVERLAY_TRANSITION, POPOVER_TRANSITION, TAB_INDICATOR_TRANSITION } from "@/components/motion/presets";
 import SiteLinkIcon from "@/components/SiteLinkIcon";
 import { useAuthStore } from "@/stores/auth";
 import { useMainStore } from "@/stores/main";
@@ -133,12 +136,12 @@ export default function CommandPalette({ onClose, onOpenOwnerPanel }: CommandPal
 
     if (parsedSearch.explicit && parsedSearch.term) {
       list.push({
-        id: `web-search-explicit`,
+        id: "web-search-explicit",
         group: "外站搜索",
         title: `用 ${parsedSearch.engine.label} 搜索「${parsedSearch.term}」`,
         subtitle: parsedSearch.engine.buildUrl(parsedSearch.term),
         badge: `${parsedSearch.engine.prefix}`,
-        icon: <Search theme="outline" size={18} />,
+        icon: <SearchIcon size={17} />,
         score: 1000,
         run: () => {
           openExternalUrl(parsedSearch.engine.buildUrl(parsedSearch.term));
@@ -200,7 +203,7 @@ export default function CommandPalette({ onClose, onOpenOwnerPanel }: CommandPal
             group: "歌单曲目",
             title: track.name,
             subtitle: track.artist,
-            icon: <Music theme="outline" size={17} />,
+            icon: <MusicNoteIcon size={16} />,
             score: score + 10,
             run: () => {
               triggerMusicPlayTrack(track.index);
@@ -218,7 +221,7 @@ export default function CommandPalette({ onClose, onOpenOwnerPanel }: CommandPal
           group: "快捷操作",
           title: boxOpen ? "关闭拓展盒子" : "打开拓展盒子（时光胶囊 / 倒数日 / 便签）",
           keywords: "盒子 box 时光胶囊 倒数日 便签 待办 todo countdown",
-          icon: <HourglassFull theme="outline" size={17} />,
+          icon: <HourglassIcon size={16} />,
           run: () => {
             patchMain({ boxOpenState: !boxOpen });
             onClose();
@@ -229,7 +232,7 @@ export default function CommandPalette({ onClose, onOpenOwnerPanel }: CommandPal
           group: "快捷操作",
           title: "换一张背景壁纸",
           keywords: "壁纸 换壁纸 wallpaper background switch",
-          icon: <Picture theme="outline" size={17} />,
+          icon: <ImageIcon size={16} />,
           run: () => {
             triggerWallpaperSwitch();
             onClose();
@@ -241,7 +244,7 @@ export default function CommandPalette({ onClose, onOpenOwnerPanel }: CommandPal
             group: "快捷操作",
             title: playerStatus === "playing" ? "暂停音乐播放" : "播放音乐",
             keywords: "音乐 播放 暂停 music play pause",
-            icon: playerStatus === "playing" ? <Pause theme="outline" size={17} /> : <PlayOne theme="outline" size={17} />,
+            icon: playerStatus === "playing" ? <PauseIcon size={16} /> : <PlayIcon size={16} />,
             run: () => {
               triggerMusicControl("toggle");
               onClose();
@@ -252,7 +255,7 @@ export default function CommandPalette({ onClose, onOpenOwnerPanel }: CommandPal
             group: "快捷操作",
             title: "下一首歌曲",
             keywords: "下一首 切歌 next track music",
-            icon: <GoEnd theme="outline" size={17} />,
+            icon: <SkipForwardIcon size={16} />,
             run: () => {
               triggerMusicControl("next");
               onClose();
@@ -263,7 +266,7 @@ export default function CommandPalette({ onClose, onOpenOwnerPanel }: CommandPal
             group: "快捷操作",
             title: "上一首歌曲",
             keywords: "上一首 prev track music",
-            icon: <GoStart theme="outline" size={17} />,
+            icon: <SkipBackIcon size={16} />,
             run: () => {
               triggerMusicControl("prev");
               onClose();
@@ -276,7 +279,7 @@ export default function CommandPalette({ onClose, onOpenOwnerPanel }: CommandPal
           title: "切换深色主题",
           badge: theme === "dark" ? "当前" : undefined,
           keywords: "主题 深色 夜间 dark theme",
-          icon: <Moon theme="outline" size={17} />,
+          icon: <MoonIcon size={16} />,
           run: () => {
             updateAppearance({ theme: "dark" });
             onClose();
@@ -288,7 +291,7 @@ export default function CommandPalette({ onClose, onOpenOwnerPanel }: CommandPal
           title: "切换浅色主题",
           badge: theme === "light" ? "当前" : undefined,
           keywords: "主题 浅色 日间 light theme",
-          icon: <Sun theme="outline" size={17} />,
+          icon: <SunIcon size={16} />,
           run: () => {
             updateAppearance({ theme: "light" });
             onClose();
@@ -300,7 +303,7 @@ export default function CommandPalette({ onClose, onOpenOwnerPanel }: CommandPal
           title: "主题跟随系统",
           badge: theme === "system" ? "当前" : undefined,
           keywords: "主题 系统 system theme",
-          icon: <System theme="outline" size={17} />,
+          icon: <MonitorIcon size={16} />,
           run: () => {
             updateAppearance({ theme: "system" });
             onClose();
@@ -312,7 +315,7 @@ export default function CommandPalette({ onClose, onOpenOwnerPanel }: CommandPal
           title: "主题跟随时间",
           badge: theme === "time" ? "当前" : undefined,
           keywords: "主题 时间 time theme",
-          icon: <Time theme="outline" size={17} />,
+          icon: <ClockIcon size={16} />,
           run: () => {
             updateAppearance({ theme: "time" });
             onClose();
@@ -323,7 +326,7 @@ export default function CommandPalette({ onClose, onOpenOwnerPanel }: CommandPal
           group: "快捷操作",
           title: effectsMode === "auto" ? "关闭自动背景特效" : "开启自动季节特效",
           keywords: "特效 雪花 萤火虫 灯笼 流星 effects",
-          icon: <Effects theme="outline" size={17} />,
+          icon: <SparklesIcon size={16} />,
           run: () => {
             updateAppearance({ effectsMode: effectsMode === "auto" ? "off" : "auto", selectedEffects: [] });
             onClose();
@@ -334,7 +337,7 @@ export default function CommandPalette({ onClose, onOpenOwnerPanel }: CommandPal
           group: "快捷操作",
           title: authenticated ? "打开管理员设置" : "管理员登录",
           keywords: "设置 后台 管理员 登录 admin settings owner",
-          icon: <SettingTwo theme="outline" size={17} />,
+          icon: <SettingsIcon size={16} />,
           run: () => {
             onClose();
             onOpenOwnerPanel();
@@ -363,7 +366,7 @@ export default function CommandPalette({ onClose, onOpenOwnerPanel }: CommandPal
           title: `使用 ${parsedSearch.engine.label} 搜索「${trimmed}」`,
           subtitle: "支持前缀：g Google · gh GitHub · b Bilibili · bd 百度 · ddg DuckDuckGo",
           badge: parsedSearch.engine.label,
-          icon: <Search theme="outline" size={18} />,
+          icon: <SearchIcon size={17} />,
           score: list.length === 0 ? 100 : 1,
           run: () => {
             openExternalUrl(parsedSearch.engine.buildUrl(trimmed));
@@ -433,22 +436,30 @@ export default function CommandPalette({ onClose, onOpenOwnerPanel }: CommandPal
   };
 
   return createPortal(
-    <div
+    <motion.div
       className="command-palette-layer"
       role="presentation"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={OVERLAY_TRANSITION}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <section
+      <motion.section
         className="command-palette cards"
         role="dialog"
         aria-modal="true"
         aria-label="快捷搜索与命令面板"
+        initial={{ opacity: 0, scale: 0.96, y: -10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.97, y: -6 }}
+        transition={POPOVER_TRANSITION}
         onKeyDown={handleKeyDown}
       >
         <div className="palette-search">
-          <Search theme="outline" size={20} />
+          <SearchIcon size={19} animate={query.length > 0} />
           <input
             ref={inputRef}
             type="text"
@@ -465,33 +476,43 @@ export default function CommandPalette({ onClose, onOpenOwnerPanel }: CommandPal
         <div ref={listRef} className="palette-list" role="listbox" aria-label="匹配结果">
           {items.length === 0 ? (
             <div className="palette-empty">
-              <Link theme="outline" size={22} />
+              <LinkIcon size={21} />
               <span>输入关键词开始搜索</span>
             </div>
           ) : (
             items.map((item, index) => {
               const showGroupHeader = index === 0 || items[index - 1].group !== item.group;
+              const selected = index === activeIndex;
               return (
                 <div key={item.id}>
                   {showGroupHeader && <div className="palette-group">{item.group}</div>}
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={index === activeIndex}
-                    className={`palette-item${index === activeIndex ? " is-selected" : ""}`}
-                    onMouseEnter={() => setSelection({ query, index })}
-                    onClick={() => item.run()}
-                  >
-                    <span className="palette-item-icon">{item.icon}</span>
-                    <span className="palette-item-text">
-                      <span className="palette-item-title">
-                        {item.isPrivate && <Lock theme="outline" size={13} />}
-                        <strong>{item.title}</strong>
+                  <AnimateIcon animate={selected} asChild>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      className={`palette-item${selected ? " is-selected" : ""}`}
+                      onMouseEnter={() => setSelection({ query, index })}
+                      onClick={() => item.run()}
+                    >
+                      {selected && (
+                        <motion.span
+                          layoutId="palette-active-item"
+                          className="palette-item-highlight"
+                          transition={TAB_INDICATOR_TRANSITION}
+                        />
+                      )}
+                      <span className="palette-item-icon">{item.icon}</span>
+                      <span className="palette-item-text">
+                        <span className="palette-item-title">
+                          {item.isPrivate && <LockIcon size={12} />}
+                          <strong>{item.title}</strong>
+                        </span>
+                        {item.subtitle && <small>{item.subtitle}</small>}
                       </span>
-                      {item.subtitle && <small>{item.subtitle}</small>}
-                    </span>
-                    {item.badge && <span className="palette-item-badge">{item.badge}</span>}
-                  </button>
+                      {item.badge && <span className="palette-item-badge">{item.badge}</span>}
+                    </button>
+                  </AnimateIcon>
                 </div>
               );
             })
@@ -501,8 +522,8 @@ export default function CommandPalette({ onClose, onOpenOwnerPanel }: CommandPal
           <span>↑↓ 选择 · Enter 打开</span>
           <span>前缀：<code>g</code> Google · <code>gh</code> GitHub · <code>b</code> B站 · <code>bd</code> 百度</span>
         </footer>
-      </section>
-    </div>,
+      </motion.section>
+    </motion.div>,
     document.body,
   );
 }

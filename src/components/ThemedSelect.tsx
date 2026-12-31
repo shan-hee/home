@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Search } from "@icon-park/react";
+import { motion } from "motion/react";
+import { SearchIcon } from "@/components/icons";
+import { POPOVER_TRANSITION } from "@/components/motion/presets";
 import "@/components/ThemedSelect.scss";
 
 export interface ThemedSelectOption {
@@ -136,14 +138,22 @@ export default function ThemedSelect({ value, options, onChange, ariaLabel, clas
     }}>
       <span>{current?.label || "请选择"}</span><span className="themed-select-arrow" aria-hidden="true" />
     </button>
-    {isOpen && position && createPortal(<div ref={menu} className="themed-select-menu" style={position} onKeyDown={(event) => {
-      if (event.key === "Escape") { event.preventDefault(); close(true); }
-      else if (event.key === "ArrowDown") { event.preventDefault(); moveFocus(1); }
-      else if (event.key === "ArrowUp") { event.preventDefault(); moveFocus(-1); }
-      else if (event.target instanceof HTMLButtonElement && event.key === "Home") { event.preventDefault(); menu.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus(); }
-      else if (event.target instanceof HTMLButtonElement && event.key === "End") { event.preventDefault(); Array.from(menu.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []).at(-1)?.focus(); }
-    }}>
-      {searchable && <label className="themed-select-search"><Search theme="outline" size="16" /><input ref={searchInput} value={query} aria-label={searchPlaceholder} placeholder={searchPlaceholder} onChange={(event) => setQuery(event.target.value)} /></label>}
+    {isOpen && position && createPortal(<motion.div
+      ref={menu}
+      className="themed-select-menu"
+      style={position}
+      initial={{ opacity: 0, scale: 0.97, y: position.bottom !== undefined ? 4 : -4 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      transition={POPOVER_TRANSITION}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") { event.preventDefault(); close(true); }
+        else if (event.key === "ArrowDown") { event.preventDefault(); moveFocus(1); }
+        else if (event.key === "ArrowUp") { event.preventDefault(); moveFocus(-1); }
+        else if (event.target instanceof HTMLButtonElement && event.key === "Home") { event.preventDefault(); menu.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus(); }
+        else if (event.target instanceof HTMLButtonElement && event.key === "End") { event.preventDefault(); Array.from(menu.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []).at(-1)?.focus(); }
+      }}
+    >
+      {searchable && <label className="themed-select-search"><SearchIcon size={15} animate={query.length > 0} /><input ref={searchInput} value={query} aria-label={searchPlaceholder} placeholder={searchPlaceholder} onChange={(event) => setQuery(event.target.value)} /></label>}
       <div id={listboxId} className="themed-select-options" role="listbox" aria-label={ariaLabel}>
       {visibleOptions.map((option) => {
         const selected = option.value === value;
@@ -152,6 +162,6 @@ export default function ThemedSelect({ value, options, onChange, ariaLabel, clas
       })}
       {visibleOptions.length === 0 && <p className="themed-select-empty">没有匹配的选项</p>}
       </div>
-    </div>, document.body)}
+    </motion.div>, document.body)}
   </div>;
 }

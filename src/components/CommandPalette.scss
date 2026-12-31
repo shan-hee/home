@@ -19,14 +19,19 @@
   flex-direction: column;
   overflow: hidden;
   border-radius: 14px;
-  border: 1px solid rgba(from currentColor r g b / 0.16);
+  border: 1px solid var(--popover-border-color);
   color: var(--text-color);
   background: var(--card-background-color);
-  box-shadow: 0 24px 72px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--popover-highlight), var(--popover-shadow);
+  -webkit-backdrop-filter: var(--popover-backdrop-filter);
+  backdrop-filter: var(--popover-backdrop-filter);
 
   &.cards:hover,
   &.cards:active {
-    transform: translate3d(0, 0, 0) scale(1);
+    background: var(--card-background-color);
+    border-color: var(--popover-border-color);
+    box-shadow: var(--popover-highlight), var(--popover-shadow);
+    transform: translate3d(0, 0, 0);
   }
 
   .palette-search {
@@ -97,21 +102,32 @@
   }
 
   .palette-item {
+    position: relative;
     width: 100%;
     display: flex;
     align-items: center;
     gap: 11px;
     padding: 8px 10px;
     border: 0;
-    border-radius: 8px;
+    border-radius: 9px;
     background: transparent;
     color: inherit;
     text-align: left;
     cursor: pointer;
-    transition: background-color 0.12s ease;
 
-    &.is-selected {
-      background: rgba(from currentColor r g b / 0.13);
+    > .palette-item-icon,
+    > .palette-item-text,
+    > .palette-item-badge {
+      position: relative;
+      z-index: 1;
+    }
+
+    .palette-item-highlight {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      border-radius: 9px;
+      background: rgba(from currentColor r g b / 0.11);
     }
 
     .palette-item-icon {

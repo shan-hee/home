@@ -66,8 +66,9 @@
 
   &.blur {
     background: var(--footer-background-color);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
+    border-top: 1px solid var(--footer-border-color);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
   }
 
   @media (max-width: 720px) {

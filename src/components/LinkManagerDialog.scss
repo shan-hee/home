@@ -18,13 +18,19 @@
   overflow: auto;
   padding: 18px;
   border-radius: 14px;
+  border: 1px solid var(--popover-border-color);
   color: var(--text-color);
   background: var(--card-background-color);
-  box-shadow: 0 18px 55px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--popover-highlight), var(--popover-shadow);
+  -webkit-backdrop-filter: var(--popover-backdrop-filter);
+  backdrop-filter: var(--popover-backdrop-filter);
 
   &.cards:hover,
   &.cards:active {
-    transform: translate3d(0, 0, 0) scale(1);
+    background: var(--card-background-color);
+    border-color: var(--popover-border-color);
+    box-shadow: var(--popover-highlight), var(--popover-shadow);
+    transform: translate3d(0, 0, 0);
   }
 
   > header,

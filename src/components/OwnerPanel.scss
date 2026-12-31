@@ -3,11 +3,18 @@
   height: min(640px, calc(100vh - 96px));
   min-height: 480px;
   overflow: hidden;
-  animation: fade 0.35s;
+  border: 1px solid var(--popover-border-color);
+  background: var(--card-background-color);
+  box-shadow: var(--popover-highlight), var(--popover-shadow);
+  -webkit-backdrop-filter: var(--popover-backdrop-filter);
+  backdrop-filter: var(--popover-backdrop-filter);
 
   &.cards:hover,
   &.cards:active {
-    transform: translate3d(0, 0, 0) scale(1);
+    background: var(--card-background-color);
+    border-color: var(--popover-border-color);
+    box-shadow: var(--popover-highlight), var(--popover-shadow);
+    transform: translate3d(0, 0, 0);
   }
 
   &.is-login {
@@ -86,21 +93,36 @@
   gap: 4px;
 
   button {
+    position: relative;
     width: 100%;
     min-height: 40px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
     padding: 0 10px;
     border: 0;
-    border-radius: 6px;
+    border-radius: 8px;
     color: inherit;
     background: transparent;
     cursor: pointer;
-    opacity: 0.62;
+    opacity: 0.68;
     transition: opacity 0.2s, background 0.2s;
 
-    .i-icon {
+    .tab-active-bg {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      border-radius: 8px;
+      background: rgba(from currentColor r g b / 0.11);
+    }
+
+    .tab-content {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .anim-icon {
       flex: 0 0 auto;
     }
 
@@ -120,11 +142,15 @@
       box-shadow: 0 0 6px rgba(245, 185, 66, 0.7);
     }
 
-    &.active,
     &:hover,
     &:focus-visible {
       opacity: 1;
-      background: rgba(from currentColor r g b / 0.1);
+      background: rgba(from currentColor r g b / 0.06);
+    }
+
+    &.active {
+      opacity: 1;
+      background: transparent;
     }
   }
 }

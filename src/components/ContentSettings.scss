@@ -111,6 +111,7 @@
   background: rgba(from currentColor r g b / 0.07);
 
   button {
+    position: relative;
     min-width: 0;
     min-height: 34px;
     padding: 0 8px;
@@ -124,14 +125,27 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 
+    > span:not(.tab-slide-bg) {
+      position: relative;
+      z-index: 1;
+    }
+
+    .tab-slide-bg {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      border-radius: 5px;
+      background: rgba(from currentColor r g b / 0.16);
+      box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
+    }
+
     &:hover,
     &:focus-visible {
-      background: rgba(from currentColor r g b / 0.08);
+      background: rgba(from currentColor r g b / 0.06);
     }
 
     &.is-active {
-      background: rgba(from currentColor r g b / 0.16);
-      box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
+      background: transparent;
     }
   }
 }

@@ -1,7 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CheckSmall, CloseSmall, Download, LocalPin, Refresh, Search, Upload } from "@icon-park/react";
+import { motion } from "motion/react";
 import type { MusicPlaylistSummary, PlaylistItem } from "@/api";
+import {
+  AnimateIcon,
+  CheckIcon,
+  DownloadIcon,
+  MapPinIcon,
+  RefreshIcon,
+  SearchIcon,
+  UploadIcon,
+  XIcon,
+} from "@/components/icons";
+import { TAB_INDICATOR_TRANSITION } from "@/components/motion/presets";
 import { ApiClientError, requestJson } from "@/services/apiClient";
 import { useAdminOfflineStore } from "@/stores/adminOffline";
 import { useAuthStore } from "@/stores/auth";
@@ -156,16 +167,16 @@ function WallpaperCard({
       ? <button type="button" className="wallpaper-card-preview" title={`预览 ${title}`} aria-label={`预览 ${title}`} onClick={onPreview}><img src={imageUrl} referrerPolicy="no-referrer" alt="" loading="lazy" /></button>
       : <div className="wallpaper-card-empty"><span>纯色背景</span></div>}
     <span className="wallpaper-card-caption"><strong>{subtitle}</strong><small>{title}</small></span>
-    {downloadUrl && <a className="wallpaper-card-icon wallpaper-card-download" href={downloadUrl} download={downloadName || true} title="下载壁纸" aria-label={`下载 ${title}`}><Download theme="outline" size="18" /></a>}
-    {onDelete && <button type="button" className="wallpaper-card-icon wallpaper-card-delete" disabled={Boolean(deleteDisabledReason)} title={deleteDisabledReason || "删除壁纸"} aria-label={`删除 ${title}`} onClick={onDelete}><CloseSmall theme="outline" size="20" /></button>}
-    <button type="button" className="wallpaper-card-apply" aria-pressed={selected} title={selected ? "当前已应用" : `应用 ${title}`} aria-label={selected ? `${title} 已应用` : `应用 ${title}`} onClick={onApply}><CheckSmall theme="outline" size="24" strokeWidth={4} /></button>
+    {downloadUrl && <AnimateIcon asChild><a className="wallpaper-card-icon wallpaper-card-download" href={downloadUrl} download={downloadName || true} title="下载壁纸" aria-label={`下载 ${title}`}><DownloadIcon size={16} /></a></AnimateIcon>}
+    {onDelete && <AnimateIcon asChild><button type="button" className="wallpaper-card-icon wallpaper-card-delete" disabled={Boolean(deleteDisabledReason)} title={deleteDisabledReason || "删除壁纸"} aria-label={`删除 ${title}`} onClick={onDelete}><XIcon size={17} /></button></AnimateIcon>}
+    <AnimateIcon asChild><button type="button" className="wallpaper-card-apply" aria-pressed={selected} title={selected ? "当前已应用" : `应用 ${title}`} aria-label={selected ? `${title} 已应用` : `应用 ${title}`} onClick={onApply}><CheckIcon size={20} strokeWidth={2.4} /></button></AnimateIcon>
   </article>;
 }
 
 function WallpaperPreview({ image, onClose }: { image: PreviewImage; onClose: () => void }) {
   return <div className="asset-preview-backdrop" role="dialog" aria-modal="true" aria-labelledby="asset-preview-title" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="asset-preview-dialog">
-      <header><div><strong id="asset-preview-title">{image.title}</strong><small>{image.subtitle}</small></div><div className="asset-preview-actions"><a href={image.downloadUrl} download={image.fileName || true} title="下载壁纸" aria-label={`下载 ${image.title}`}><Download theme="outline" size="19" /></a><button type="button" title="关闭预览" aria-label="关闭壁纸预览" onClick={onClose}><CloseSmall theme="outline" size="21" /></button></div></header>
+      <header><div><strong id="asset-preview-title">{image.title}</strong><small>{image.subtitle}</small></div><div className="asset-preview-actions"><AnimateIcon asChild><a href={image.downloadUrl} download={image.fileName || true} title="下载壁纸" aria-label={`下载 ${image.title}`}><DownloadIcon size={18} /></a></AnimateIcon><AnimateIcon asChild><button type="button" title="关闭预览" aria-label="关闭壁纸预览" onClick={onClose}><XIcon size={19} /></button></AnimateIcon></div></header>
       <img src={image.url} referrerPolicy="no-referrer" alt={image.title} />
     </div>
   </div>;
@@ -819,7 +830,7 @@ export default function ContentSettings({
         </div>
       )}
     </div>
-    <div className="wallpaper-upload-row">{(["desktop", "mobile"] as const).map((variant) => <label key={variant} className="upload-button"><Upload theme="outline" size="18" /><span>{variant === "desktop" ? "上传桌面壁纸" : "上传移动端壁纸"}</span><input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={offline || assetBusy} onChange={(event) => { void uploadAsset(variant, event.target.files?.[0]); event.currentTarget.value = ""; }} /></label>)}</div>
+    <div className="wallpaper-upload-row">{(["desktop", "mobile"] as const).map((variant) => <AnimateIcon key={variant} asChild><label className="upload-button"><UploadIcon size={16} /><span>{variant === "desktop" ? "上传桌面壁纸" : "上传移动端壁纸"}</span><input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={offline || assetBusy} onChange={(event) => { void uploadAsset(variant, event.target.files?.[0]); event.currentTarget.value = ""; }} /></label></AnimateIcon>)}</div>
     {displayedAssetMessage && <p className="asset-message">{displayedAssetMessage}</p>}
     {(["desktop", "mobile"] as const).map((variant) => <div key={variant} className="asset-group"><strong>{variant === "desktop" ? "桌面端" : "移动端"}</strong><div className="wallpaper-card-grid"><WallpaperCard title="纯色背景" subtitle={variant === "desktop" ? "桌面端" : "移动端"} selected={drafts.wallpaper.source === "custom" && !selectedWallpaperId(drafts.wallpaper, variant)} onApply={() => applyCustomWallpaper(variant, null)} />{assetOptions(variant).map((asset) => <WallpaperCard key={asset.id} title={asset.originalName} subtitle={variant === "desktop" ? "桌面端" : "移动端"} imageUrl={asset.url} downloadUrl={assetDownloadUrl(asset)} downloadName={asset.originalName} selected={drafts.wallpaper.source === "custom" && selectedWallpaperId(drafts.wallpaper, variant) === asset.id} onPreview={() => openAssetPreview(asset)} onApply={() => applyCustomWallpaper(variant, asset.id)} onDelete={asset.createdAt ? () => void deleteAsset(asset) : undefined} deleteDisabledReason={assetDeleteDisabledReason(asset)} />)}</div></div>)}
   </>;
@@ -830,7 +841,7 @@ export default function ContentSettings({
     const remoteMessage = offline ? "离线时无法刷新在线壁纸预览" : (isMatched ? remotePreview.message : "");
     const remoteItems = isMatched ? remotePreview.items : [];
     return <section className="remote-wallpapers">
-      <div className="remote-wallpaper-toolbar"><strong>{source === "bing" ? "Bing 每日壁纸" : "Wallhaven 随机壁纸"}</strong><button type="button" title="刷新预览" aria-label="刷新在线壁纸预览" disabled={offline || remoteLoading} onClick={() => setRemoteRefreshToken((value) => value + 1)}><Refresh theme="outline" size="18" /></button></div>
+      <div className="remote-wallpaper-toolbar"><strong>{source === "bing" ? "Bing 每日壁纸" : "Wallhaven 随机壁纸"}</strong><AnimateIcon asChild><button type="button" title="刷新预览" aria-label="刷新在线壁纸预览" disabled={offline || remoteLoading} onClick={() => setRemoteRefreshToken((value) => value + 1)}><RefreshIcon size={16} spin={remoteLoading} /></button></AnimateIcon></div>
       {remoteLoading && <p className="asset-message">正在读取在线壁纸…</p>}
       {remoteMessage && <p className="asset-message is-error">{remoteMessage}</p>}
       {remoteItems.length > 0 && <div className="wallpaper-card-grid">{remoteItems.map((item) => <WallpaperCard key={item.variant} title={item.title} subtitle={item.variant === "desktop" ? "桌面端" : "移动端"} imageUrl={item.imageUrl} downloadUrl={remoteDownloadUrl(item)} selected={drafts.wallpaper.source === source} onPreview={() => openRemotePreview(item)} onApply={() => update((draft) => { draft.wallpaper.source = source; })} />)}</div>}
@@ -869,7 +880,7 @@ export default function ContentSettings({
     return <div className="admin-section"><div className="form-grid">
       <div className="form-field"><span>平台</span><ThemedSelect ariaLabel="平台" value={drafts.music.server} options={[{ value: "netease", label: "网易云音乐" }, { value: "tencent", label: "QQ 音乐" }, { value: "kugou", label: "酷狗音乐" }, { value: "baidu", label: "百度音乐" }, { value: "kuwo", label: "酷我音乐" }]} onChange={(value) => updateMusicServer(value as MusicContentConfig["server"])} /></div>
       <div className="form-field"><span>类型</span><ThemedSelect ariaLabel="类型" value={drafts.music.type} options={[{ value: "playlist", label: "歌单" }, { value: "song", label: "单曲" }, { value: "album", label: "专辑" }, { value: "artist", label: "歌手" }, { value: "search", label: "搜索" }, ...(drafts.music.server === "netease" ? [{ value: "user", label: "用户" }] : [])]} onChange={(value) => updateMusicType(value as MusicContentConfig["type"])} /></div>
-      <label className="wide">{userMode ? "网易云用户 ID" : "资源 ID / 搜索词"}<span className="music-query-control"><input value={drafts.music.id} placeholder={userMode ? "用户 ID 或用户主页地址" : undefined} onChange={(event) => updateMusicId(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); queryMusic(); } }} /><button type="button" title={offline ? "离线时无法查询" : userMode ? "查询用户公开歌单" : "查询音乐内容"} aria-label={userMode ? "查询用户公开歌单" : "查询音乐内容"} disabled={offline || musicPreview.status === "loading" || !drafts.music.id.trim()} onClick={queryMusic}><Search theme="outline" size="18" /></button></span></label>
+      <label className="wide">{userMode ? "网易云用户 ID" : "资源 ID / 搜索词"}<span className="music-query-control"><input value={drafts.music.id} placeholder={userMode ? "用户 ID 或用户主页地址" : undefined} onChange={(event) => updateMusicId(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); queryMusic(); } }} /><AnimateIcon asChild><button type="button" title={offline ? "离线时无法查询" : userMode ? "查询用户公开歌单" : "查询音乐内容"} aria-label={userMode ? "查询用户公开歌单" : "查询音乐内容"} disabled={offline || musicPreview.status === "loading" || !drafts.music.id.trim()} onClick={queryMusic}><SearchIcon size={16} /></button></AnimateIcon></span></label>
       {userMode && <div ref={musicPlaylistSelect} className={`music-playlist-select${isMusicPlaylistOpen ? " is-open" : ""}`}>
         <button type="button" className="music-playlist-trigger" aria-expanded={isMusicPlaylistOpen} aria-controls="music-playlist-dropdown" onClick={toggleMusicPlaylistDropdown}>
           <span>{musicPreview.playlists.length > 0 ? `${musicPreview.playlists.length} 个候选歌单，已选择 ${selectedIds.length} 个` : selectedIds.length > 0 ? `已选择 ${selectedIds.length} 个歌单` : "请选择要展示的歌单"}</span>
@@ -877,7 +888,7 @@ export default function ContentSettings({
         </button>
       </div>}
       {userMode && isMusicPlaylistOpen && musicPlaylistPosition && createPortal(<div ref={musicPlaylistDropdown} id="music-playlist-dropdown" className="music-playlist-dropdown" style={musicPlaylistPosition}>
-          <label className="music-playlist-filter"><Search theme="outline" size="16" /><input value={musicPlaylistFilter} placeholder="搜索歌单名称或 ID" aria-label="搜索歌单名称或 ID" onChange={(event) => setMusicPlaylistFilter(event.target.value)} /></label>
+          <label className="music-playlist-filter"><SearchIcon size={15} /><input value={musicPlaylistFilter} placeholder="搜索歌单名称或 ID" aria-label="搜索歌单名称或 ID" onChange={(event) => setMusicPlaylistFilter(event.target.value)} /></label>
           <section className={`music-preview is-playlists${musicPreview.status === "error" ? " is-error" : ""}`} aria-live="polite">
             <header><strong>{musicPreview.message || (offline ? "离线状态下仅显示已保存的歌单 ID" : drafts.music.id.trim() ? "正在读取用户公开歌单…" : "请先输入网易云用户 ID")}</strong>{musicPreview.playlists.length > 0 && <div className="music-preview-actions"><button type="button" onClick={selectAllPlaylists}>全选</button><button type="button" disabled={!selectedIds.length} onClick={() => setMusicPlaylistIds([])}>清空</button></div>}</header>
             {visiblePlaylists.length > 0 && <ul className="music-playlist-options">{visiblePlaylists.map((playlist) => {
@@ -925,8 +936,8 @@ export default function ContentSettings({
       }} /></label>}
       <div className="form-field"><span>默认搜索引擎（Ctrl+K）</span><ThemedSelect ariaLabel="默认搜索引擎" value={preferences.defaultSearchEngine ?? "google"} options={[{ value: "google", label: "Google" }, { value: "bing", label: "Bing" }, { value: "baidu", label: "百度" }, { value: "duckduckgo", label: "DuckDuckGo" }, { value: "github", label: "GitHub" }]} onChange={(value) => update((draft) => { draft.preferences.defaultSearchEngine = value as SearchEngineId; })} /></div>
       <label className="range-field">
-        <span className="range-label"><span>背景遮罩浓度</span><strong>{Math.round((preferences.wallpaperOverlayOpacity ?? 0.35) * 100)}%</strong></span>
-        <input type="range" min="0" max="0.85" step="0.05" value={preferences.wallpaperOverlayOpacity ?? 0.35} onChange={(event) => update((draft) => { draft.preferences.wallpaperOverlayOpacity = Number(event.target.value); })} />
+        <span className="range-label"><span>壁纸氛围遮罩强度</span><strong>{Math.round((preferences.wallpaperOverlayOpacity ?? 0.18) * 100)}%</strong></span>
+        <input type="range" min="0" max="0.85" step="0.05" value={preferences.wallpaperOverlayOpacity ?? 0.18} onChange={(event) => update((draft) => { draft.preferences.wallpaperOverlayOpacity = Number(event.target.value); })} />
       </label>
       <label className="range-field">
         <span className="range-label"><span>背景模糊度</span><strong>{preferences.wallpaperBlur ?? 0} px</strong></span>
@@ -955,15 +966,17 @@ export default function ContentSettings({
               }
             }}
           />
-          <button
-            type="button"
-            title={offline ? "离线时无法搜索城市" : "检索城市坐标"}
-            aria-label="检索城市坐标"
-            disabled={offline || geocodeStatus === "loading" || !preferences.weatherLocation?.city.trim()}
-            onClick={() => void searchCity()}
-          >
-            <Search theme="outline" size="18" />
-          </button>
+          <AnimateIcon asChild>
+            <button
+              type="button"
+              title={offline ? "离线时无法搜索城市" : "检索城市坐标"}
+              aria-label="检索城市坐标"
+              disabled={offline || geocodeStatus === "loading" || !preferences.weatherLocation?.city.trim()}
+              onClick={() => void searchCity()}
+            >
+              <SearchIcon size={16} />
+            </button>
+          </AnimateIcon>
         </span>
       </label>
       {(geocodeMessage || geocodeResults.length > 0) && (
@@ -972,26 +985,27 @@ export default function ContentSettings({
           {geocodeResults.length > 0 && (
             <div className="geocode-list">
               {geocodeResults.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    update((draft) => {
-                      draft.preferences.weatherLocation = {
-                        city: item.city,
-                        latitude: item.latitude,
-                        longitude: item.longitude,
-                      };
-                    });
-                    setGeocodeResults([]);
-                    setGeocodeMessage(`已填充「${item.city}」（${item.latitude}, ${item.longitude}）`);
-                    setGeocodeStatus("done");
-                  }}
-                >
-                  <LocalPin theme="outline" size={14} />
-                  <span><strong>{item.city}</strong>{item.region ? ` · ${item.region}` : ""}</span>
-                  <em>{item.latitude}, {item.longitude}</em>
-                </button>
+                <AnimateIcon key={item.id} asChild>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      update((draft) => {
+                        draft.preferences.weatherLocation = {
+                          city: item.city,
+                          latitude: item.latitude,
+                          longitude: item.longitude,
+                        };
+                      });
+                      setGeocodeResults([]);
+                      setGeocodeMessage(`已填充「${item.city}」（${item.latitude}, ${item.longitude}）`);
+                      setGeocodeStatus("done");
+                    }}
+                  >
+                    <MapPinIcon size={14} />
+                    <span><strong>{item.city}</strong>{item.region ? ` · ${item.region}` : ""}</span>
+                    <em>{item.latitude}, {item.longitude}</em>
+                  </button>
+                </AnimateIcon>
               ))}
             </div>
           )}
@@ -1002,7 +1016,12 @@ export default function ContentSettings({
     </div><SaveRow state={saveStates.preferences} dirty={dirty("preferences")} saveDisabled={customRotationMode && (!Number.isInteger(Number(customRotationInput)) || Number(customRotationInput) < 1 || Number(customRotationInput) > 10080)} onSave={() => void save("preferences")} onDiscard={() => void discard("preferences")} /></div>;
 
     if (view === "wallpaper") return <div className="admin-section">
-      <div className="wallpaper-source-tabs" role="tablist" aria-label="壁纸来源">{(["bing", "wallhaven", "custom"] as const).map((source) => <button key={source} type="button" role="tab" aria-selected={activeWallpaperTab === source} className={activeWallpaperTab === source ? "is-active" : ""} onClick={() => setWallpaperTab(source)}>{source === "bing" ? "Bing" : source === "wallhaven" ? "Wallhaven" : "自定义"}</button>)}</div>
+      <div className="wallpaper-source-tabs" role="tablist" aria-label="壁纸来源">{(["bing", "wallhaven", "custom"] as const).map((source) => (
+        <button key={source} type="button" role="tab" aria-selected={activeWallpaperTab === source} className={activeWallpaperTab === source ? "is-active" : ""} onClick={() => setWallpaperTab(source)}>
+          {activeWallpaperTab === source && <motion.span layoutId="wallpaper-source-tab" className="tab-slide-bg" transition={TAB_INDICATOR_TRANSITION} />}
+          <span>{source === "bing" ? "Bing" : source === "wallhaven" ? "Wallhaven" : "自定义"}</span>
+        </button>
+      ))}</div>
       <div className="wallpaper-source-panel" role="tabpanel">{activeWallpaperTab === "custom" ? renderCustomWallpapers() : renderRemoteWallpapers(activeWallpaperTab || "bing")}</div>
       <SaveRow state={saveStates.wallpaper} dirty={dirty("wallpaper")} onSave={() => void save("wallpaper")} onDiscard={() => void discard("wallpaper")} />
     </div>;
@@ -1022,7 +1041,7 @@ export default function ContentSettings({
         </dl>
       </section>
       <section className={`about-card update-card is-${updateCheck.status}`} aria-live="polite">
-        <header><div><strong>版本更新</strong><small>{updateCheck.message}</small></div><button type="button" disabled={offline || dirty("profile") || updateCheck.status === "loading"} onClick={() => void runUpdateCheck()}><Refresh theme="outline" size="17" /><span>{updateCheck.status === "loading" ? "检查中…" : "检查更新"}</span></button></header>
+        <header><div><strong>版本更新</strong><small>{updateCheck.message}</small></div><AnimateIcon asChild><button type="button" disabled={offline || dirty("profile") || updateCheck.status === "loading"} onClick={() => void runUpdateCheck()}><RefreshIcon size={16} spin={updateCheck.status === "loading"} /><span>{updateCheck.status === "loading" ? "检查中…" : "检查更新"}</span></button></AnimateIcon></header>
         {updateCheck.result?.status === "available" && <a className="release-link" href={updateCheck.result.releaseUrl} target="_blank" rel="noopener noreferrer">前往 GitHub 查看 {updateCheck.result.latestVersion}{updateCheck.result.prerelease ? " 预发行版" : ""}</a>}
       </section>
       <section className="about-card backup-card" aria-live="polite">
@@ -1032,23 +1051,27 @@ export default function ContentSettings({
             <small>包含全部公开与私密分区（不含 R2 图片文件本身与登录会话）</small>
           </div>
           <div className="backup-actions">
-            <button type="button" disabled={offline || backupBusy} onClick={() => void exportBackup()}>
-              <Download theme="outline" size="16" />
-              <span>导出 JSON</span>
-            </button>
-            <label className={`backup-import-btn${offline || backupBusy ? " is-disabled" : ""}`}>
-              <Upload theme="outline" size="16" />
-              <span>导入备份</span>
-              <input
-                type="file"
-                accept="application/json,.json"
-                disabled={offline || backupBusy}
-                onChange={(event) => {
-                  void parseBackupFile(event.target.files?.[0]);
-                  event.currentTarget.value = "";
-                }}
-              />
-            </label>
+            <AnimateIcon asChild>
+              <button type="button" disabled={offline || backupBusy} onClick={() => void exportBackup()}>
+                <DownloadIcon size={15} />
+                <span>导出 JSON</span>
+              </button>
+            </AnimateIcon>
+            <AnimateIcon asChild>
+              <label className={`backup-import-btn${offline || backupBusy ? " is-disabled" : ""}`}>
+                <UploadIcon size={15} />
+                <span>导入备份</span>
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  disabled={offline || backupBusy}
+                  onChange={(event) => {
+                    void parseBackupFile(event.target.files?.[0]);
+                    event.currentTarget.value = "";
+                  }}
+                />
+              </label>
+            </AnimateIcon>
           </div>
         </header>
         {backupPreview && (
