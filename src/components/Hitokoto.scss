@@ -57,17 +57,18 @@
 
   .quote-icon {
     position: absolute;
-    width: 18px;
-    height: 18px;
+    width: 15px;
+    height: 15px;
+    opacity: 0.42;
 
     &.quote-start {
-      top: 16px;
-      left: 16px;
+      top: 15px;
+      left: 15px;
     }
 
     &.quote-end {
-      right: 16px;
-      bottom: 16px;
+      right: 15px;
+      bottom: 15px;
       transform: rotate(180deg);
     }
   }

@@ -41,20 +41,17 @@
   position: fixed;
   z-index: 160;
   padding: 14px;
-  border: 1px solid var(--popover-border-color);
+  border: 0;
   border-radius: 12px;
   color: var(--text-color);
   background: var(--card-background-color);
-  box-shadow: var(--popover-highlight), var(--popover-shadow);
+  box-shadow: var(--popover-shadow);
   -webkit-backdrop-filter: var(--popover-backdrop-filter);
   backdrop-filter: var(--popover-backdrop-filter);
 
-  &.cards:hover,
-  &.cards:active {
+  &.cards:hover {
     background: var(--card-background-color);
-    border-color: var(--popover-border-color);
-    box-shadow: var(--popover-highlight), var(--popover-shadow);
-    transform: translate3d(0, 0, 0);
+    box-shadow: var(--popover-shadow);
   }
 }
 

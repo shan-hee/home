@@ -8,12 +8,9 @@
   flex-direction: column;
   overflow: hidden;
 
-  &.cards:hover,
-  &.cards:active {
+  &.cards:hover {
     background-color: var(--cards-background-color);
-    border-color: var(--cards-border-color);
-    box-shadow: var(--cards-highlight), var(--cards-shadow);
-    transform: translate3d(0, 0, 0);
+    box-shadow: var(--cards-shadow);
   }
 
   .box-topbar {

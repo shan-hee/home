@@ -32,15 +32,15 @@
   .links-tabs {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     max-width: 100%;
     padding: 3px;
+    border: 0;
     border-radius: 999px;
     background: var(--pill-background-color);
-    border: 1px solid var(--pill-border-color);
     box-shadow: var(--pill-shadow);
-    backdrop-filter: blur(14px) saturate(165%);
-    -webkit-backdrop-filter: blur(14px) saturate(165%);
+    backdrop-filter: blur(10px) saturate(115%);
+    -webkit-backdrop-filter: blur(10px) saturate(115%);
     overflow-x: auto;
     scrollbar-width: none;
 

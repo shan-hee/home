@@ -62,21 +62,14 @@
     padding: 0;
     border: 0;
     color: inherit;
-    background: var(--card-background-color);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
-    border-radius: 6px;
-    transition: transform 0.3s;
+    background: var(--pill-background-color);
+    box-shadow: var(--pill-shadow);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border-radius: 8px;
+    transition: background-color 0.22s ease;
     animation: fade 0.5s;
     cursor: pointer;
-
-    &:active {
-      transform: scale(0.95);
-    }
-
-    .i-icon {
-      transform: translateY(2px);
-    }
 
     @media (min-width: 721px) {
       display: none;

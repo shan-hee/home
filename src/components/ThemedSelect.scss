@@ -60,13 +60,13 @@
   flex-direction: column;
   overflow: hidden;
   padding: 4px;
-  border: 1px solid rgba(from var(--text-color) r g b / 0.17);
-  border-radius: 7px;
+  border: 0;
+  border-radius: 9px;
   color: var(--text-color);
   background: var(--card-background-color);
-  -webkit-backdrop-filter: var(--cards-backdrop-filter);
-  backdrop-filter: var(--cards-backdrop-filter);
-  box-shadow: 0 14px 32px rgb(0 0 0 / 20%);
+  -webkit-backdrop-filter: var(--popover-backdrop-filter);
+  backdrop-filter: var(--popover-backdrop-filter);
+  box-shadow: var(--popover-shadow);
 }
 
 .themed-select-search {
@@ -84,9 +84,8 @@
     opacity: 1;
   }
 
-  .i-icon {
-    display: grid;
-    place-items: center;
+  .anim-icon {
+    justify-self: center;
   }
 
   input {

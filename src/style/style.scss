@@ -98,34 +98,22 @@ a:hover {
   }
 }
 
-// 卡片交互：统一三层玻璃材质质感（折射、高光描边、轻盈浮起）
+// 卡片交互：无硬边框、通透融入壁纸，原地柔和阴影层次（无悬浮跳动）
 .cards {
-  border-radius: 10px;
+  border-radius: 8px;
+  border: 0;
   background-color: var(--cards-background-color);
-  border: 1px solid var(--cards-border-color);
-  box-shadow: var(--cards-highlight), var(--cards-shadow);
+  box-shadow: var(--cards-shadow);
   -webkit-backdrop-filter: var(--cards-backdrop-filter);
   backdrop-filter: var(--cards-backdrop-filter);
-  transform: translate3d(0, 0, 0);
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-  will-change: transform;
   transition:
-    background-color 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    backdrop-filter 0.28s ease;
+    background-color 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    backdrop-filter 0.26s ease;
 
   &:hover {
     background-color: var(--cards-background-hover);
-    border-color: var(--cards-border-hover);
-    box-shadow: var(--cards-highlight), var(--cards-shadow-hover);
-    transform: translate3d(0, -1.5px, 0);
-  }
-
-  &:active {
-    transform: translate3d(0, 0, 0);
+    box-shadow: var(--cards-shadow-hover);
   }
 }
 

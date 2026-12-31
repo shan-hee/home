@@ -742,9 +742,8 @@
     opacity: 1;
   }
 
-  .i-icon {
-    display: grid;
-    place-items: center;
+  .anim-icon {
+    justify-self: center;
   }
 
   input:not([type="checkbox"]) {

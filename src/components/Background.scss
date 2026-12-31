@@ -31,12 +31,12 @@
     }
 
     &.current {
-      filter: blur(var(--wallpaper-blur, 0px)) saturate(1.05) brightness(1.01);
+      filter: blur(var(--wallpaper-blur, 0px));
       opacity: 1;
       transform: scale(var(--wallpaper-scale, 1));
 
       &.blur-out {
-        filter: blur(24px) brightness(0.6);
+        filter: blur(24px) brightness(0.65);
         opacity: 0;
         transform: scale(1.06);
       }
@@ -44,19 +44,19 @@
 
     &.next {
       z-index: 2;
-      filter: blur(24px) brightness(0.6);
+      filter: blur(24px) brightness(0.65);
       opacity: 0;
       transform: scale(1.06);
 
       &.blur-in {
-        filter: blur(var(--wallpaper-blur, 0px)) saturate(1.05) brightness(1.01);
+        filter: blur(var(--wallpaper-blur, 0px));
         opacity: 1;
         transform: scale(var(--wallpaper-scale, 1));
       }
     }
   }
 
-  /* 浅色主题默认：保留壁纸中心清澈通透与色彩活力，仅用轻盈四周柔影衬托边缘与裸字 */
+  /* 浅色主题：还原壁纸自然质感，仅四周极轻柔和过渡 */
   .gray {
     position: absolute;
     inset: 0;
@@ -65,40 +65,28 @@
     pointer-events: none;
     background:
       radial-gradient(
-        ellipse 84% 78% at 50% 45%,
-        rgb(255 255 255 / calc(var(--wallpaper-overlay-opacity, 0.18) * 0.16)) 0%,
-        rgb(15 23 42 / calc(var(--wallpaper-overlay-opacity, 0.18) * 0.56)) 100%
-      ),
-      linear-gradient(
-        180deg,
-        rgb(15 23 42 / calc(var(--wallpaper-overlay-opacity, 0.18) * 0.42)) 0%,
-        rgb(15 23 42 / 0%) 24%,
-        rgb(15 23 42 / 0%) 72%,
-        rgb(15 23 42 / calc(var(--wallpaper-overlay-opacity, 0.18) * 0.48)) 100%
+        ellipse 88% 82% at 50% 48%,
+        rgb(0 0 0 / 0%) 38%,
+        rgb(15 23 42 / calc(var(--wallpaper-overlay-opacity, 0.18) * 0.55)) 100%
       );
     transition: background 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
   }
 }
 
-/* 深色主题专属：中心通透不发灰，边缘与底部增加深邃电影景深暗角以托起黑曜玻璃卡片 */
+/* 深色主题：中心清透不发闷，四周与底部柔和暗角自然融入暗纱卡片 */
 :root[data-theme="dark"] .cover {
-  .bg.current:not(.blur-out),
-  .bg.next.blur-in {
-    filter: blur(var(--wallpaper-blur, 0px)) brightness(0.95) contrast(1.03) saturate(1.06);
-  }
-
   .gray {
     background:
       radial-gradient(
-        ellipse 78% 74% at 50% 46%,
-        rgb(6 10 18 / calc(var(--wallpaper-overlay-opacity, 0.18) * 0.34)) 0%,
-        rgb(4 8 15 / calc(var(--wallpaper-overlay-opacity, 0.18) * 1.38)) 100%
+        ellipse 82% 76% at 50% 46%,
+        rgb(6 10 18 / calc(var(--wallpaper-overlay-opacity, 0.18) * 0.25)) 15%,
+        rgb(4 8 15 / calc(var(--wallpaper-overlay-opacity, 0.18) * 1.15)) 100%
       ),
       linear-gradient(
         180deg,
-        rgb(6 10 18 / calc(var(--wallpaper-overlay-opacity, 0.18) * 0.5)) 0%,
-        rgb(6 10 18 / calc(var(--wallpaper-overlay-opacity, 0.18) * 0.15)) 48%,
-        rgb(4 8 15 / calc(var(--wallpaper-overlay-opacity, 0.18) * 0.92)) 100%
+        rgb(6 10 18 / calc(var(--wallpaper-overlay-opacity, 0.18) * 0.35)) 0%,
+        rgb(6 10 18 / 0%) 40%,
+        rgb(4 8 15 / calc(var(--wallpaper-overlay-opacity, 0.18) * 0.65)) 100%
       );
   }
 }

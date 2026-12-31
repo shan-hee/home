@@ -125,10 +125,10 @@ interface CompactPlayerSurfaceProps {
 function CompactPlayerSurface({ onOpen, onToggle, onChange, onSeek, onToggleMute, onPreviewVolume, onSaveVolume, displayName, artist, volume, effectiveVolume, volumeIcon, playing, ready, hideProgress }: CompactPlayerSurfaceProps) {
   return <div className="compact-player">
     <div className="compact-controls">
-      <AnimateIcon asChild><button type="button" aria-label="打开播放列表" onClick={onOpen}><AudioLinesIcon size={21} /></button></AnimateIcon>
-      <AnimateIcon asChild><button type="button" aria-label="上一首" disabled={!ready} onClick={() => onChange(-1)}><SkipBackIcon size={22} /></button></AnimateIcon>
-      <AnimateIcon asChild><button type="button" className="compact-play" aria-label={playing ? "暂停" : "播放"} disabled={!ready} onClick={onToggle}><PlaybackToggleIcon playing={playing} size={27} /></button></AnimateIcon>
-      <AnimateIcon asChild><button type="button" aria-label="下一首" disabled={!ready} onClick={() => onChange(1)}><SkipForwardIcon size={22} /></button></AnimateIcon>
+      <AnimateIcon asChild><button type="button" aria-label="打开播放列表" onClick={onOpen}><AudioLinesIcon size={18} /></button></AnimateIcon>
+      <AnimateIcon asChild><button type="button" aria-label="上一首" disabled={!ready} onClick={() => onChange(-1)}><SkipBackIcon size={19} /></button></AnimateIcon>
+      <AnimateIcon asChild><button type="button" className="compact-play" aria-label={playing ? "暂停" : "播放"} disabled={!ready} onClick={onToggle}><PlaybackToggleIcon playing={playing} size={23} /></button></AnimateIcon>
+      <AnimateIcon asChild><button type="button" aria-label="下一首" disabled={!ready} onClick={() => onChange(1)}><SkipForwardIcon size={19} /></button></AnimateIcon>
       <div className="volume-control compact-volume"><AnimateIcon asChild><button type="button" aria-label={effectiveVolume === 0 ? "恢复音量" : "静音"} onClick={onToggleMute}>{volumeIcon}</button></AnimateIcon><div className="volume-popover"><VolumeSlider value={volume} onPreview={onPreviewVolume} onCommit={onSaveVolume} /></div></div>
     </div>
     <div className="compact-meta"><span className="track-name">{displayName}</span>{artist && <span className="track-artist">{artist}</span>}</div>
@@ -1010,7 +1010,7 @@ function Music() {
   }, [patch, playbackUrl]);
 
   const volumeLevel = resolvedEffectiveVolume === 0 ? "mute" : resolvedEffectiveVolume < 0.7 ? "low" : "high";
-  const volumeIcon = <VolumeIcon size={20} level={volumeLevel} />;
+  const volumeIcon = <VolumeIcon size={18} level={volumeLevel} />;
   const cycleMode = () => {
     const next = modes[(modes.findIndex((mode) => mode.value === order) + 1) % modes.length]!.value;
     patch({ playerOrder: next });
@@ -1116,8 +1116,8 @@ function Music() {
     <FooterLyricSync lyrics={lyrics} trackName={current?.name} trackArtist={current?.artist} />
     <section className="music" aria-label="音乐播放器">
       <audio ref={audio} data-music-engine src={playbackUrl} preload="metadata" onLoadStart={handleLoadStart} onLoadedMetadata={handleDurationChange} onCanPlay={handleCanPlay} onTimeUpdate={handleTimeUpdate} onDurationChange={handleDurationChange} onPlay={handlePlay} onPlaying={handlePlaying} onPause={handlePause} onWaiting={handleWaiting} onEnded={handleEnded} onError={handlePlaybackError} />
-      <AnimateIcon asChild><button type="button" className={`footer-player-button${footerShow ? " is-active" : ""}`} aria-pressed={footerShow} aria-label={footerShow ? "隐藏底栏歌词和进度" : "显示底栏歌词和进度"} onClick={() => patch({ footerPlayerShow: !footerShow })}><LyricsIcon size={18} /></button></AnimateIcon>
-      <AnimateIcon asChild><button type="button" className="fullscreen-button" aria-label="打开全屏播放器" onClick={() => patch({ playerFullscreen: true })}><MaximizeIcon size={18} /></button></AnimateIcon>
+      <AnimateIcon asChild><button type="button" className={`footer-player-button${footerShow ? " is-active" : ""}`} aria-pressed={footerShow} aria-label={footerShow ? "隐藏底栏歌词和进度" : "显示底栏歌词和进度"} onClick={() => patch({ footerPlayerShow: !footerShow })}><LyricsIcon size={16} /></button></AnimateIcon>
+      <AnimateIcon asChild><button type="button" className="fullscreen-button" aria-label="打开全屏播放器" onClick={() => patch({ playerFullscreen: true })}><MaximizeIcon size={16} /></button></AnimateIcon>
       {current ? <CompactPlayerSurface onOpen={openPlaylist} onToggle={toggle} onChange={change} onSeek={seek} onToggleMute={toggleMute} onPreviewVolume={previewVolume} onSaveVolume={saveVolume} displayName={displayName} artist={current.artist} volume={effectiveDisplayVolume} effectiveVolume={resolvedEffectiveVolume} volumeIcon={volumeIcon} playing={playing} ready={ready} hideProgress={footerActive} /> : <div className="player-loading" aria-live="polite">{error || "播放器加载中…"}</div>}
     </section>
     {typeof document !== "undefined" && createPortal(<>{full}{queue}</>, document.body)}

@@ -31,6 +31,7 @@ export default function App() {
   const [ownerPanel, setOwnerPanel] = useState(false);
   const [shareLoginDismissed, setShareLoginDismissed] = useState(false);
   const promptedShareUrlRef = useRef<string | null>(null);
+  const helloTimerRef = useRef<number | null>(null);
 
   const shareRequiresLogin = Boolean(sharePending) && authStatus === "anonymous" && !shareLoginDismissed;
   const effectiveOwnerPanel = ownerPanel || shareRequiresLogin;
@@ -53,7 +54,15 @@ export default function App() {
     if ((useMainStore.getState().innerWidth ?? window.innerWidth) < 721) patch({ mobileOpenState: false });
   }, [patch, shareRequiresLogin]);
 
-  const loadComplete = useCallback(() => { queueMicrotask(() => { helloInit(); checkDays(); }); }, []);
+  const loadComplete = useCallback(() => {
+    const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 620;
+    if (helloTimerRef.current !== null) window.clearTimeout(helloTimerRef.current);
+    helloTimerRef.current = window.setTimeout(() => {
+      helloTimerRef.current = null;
+      helloInit();
+      checkDays();
+    }, delay);
+  }, []);
 
   useEffect(() => {
     if (!shareRequiresLogin || !sharePending) return;
@@ -77,6 +86,7 @@ export default function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => {
       disposeCursor?.();
+      if (helloTimerRef.current !== null) window.clearTimeout(helloTimerRef.current);
       window.removeEventListener("resize", resize);
       window.removeEventListener("keydown", onKeyDown);
     };

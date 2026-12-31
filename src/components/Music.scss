@@ -7,12 +7,20 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border: 0;
+  border-radius: 8px;
   color: var(--player-control-color);
-  background: var(--card-background-color);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  background: var(--cards-background-color);
+  box-shadow: var(--cards-shadow);
+  -webkit-backdrop-filter: var(--cards-backdrop-filter);
+  backdrop-filter: var(--cards-backdrop-filter);
   animation: fade 0.5s;
+  transition: background-color 0.26s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+
+  &:hover {
+    background: var(--cards-background-hover);
+    box-shadow: var(--cards-shadow-hover);
+  }
 }
 
 .music button,
@@ -27,12 +35,10 @@
   cursor: pointer;
   transition: opacity 0.2s ease-out;
 
-  > .i-icon,
+  > .anim-icon,
   > svg {
     display: block;
     line-height: 0;
-    transform-origin: center;
-    transition: transform 0.2s ease-out;
   }
 
   &:focus-visible {
@@ -613,7 +619,7 @@
   border-radius: 6px;
   background: rgba(from var(--text-color) r g b / 0.045);
 
-  .i-icon {
+  .anim-icon {
     flex: 0 0 auto;
     opacity: 0.56;
   }
@@ -922,11 +928,11 @@
     animation: none;
   }
 
-  .music button > .i-icon,
+  .music button > .anim-icon,
   .music button > svg,
-  .fullscreen-player button > .i-icon,
+  .fullscreen-player button > .anim-icon,
   .fullscreen-player button > svg,
-  .queue-panel > header button > .i-icon,
+  .queue-panel > header button > .anim-icon,
   .queue-panel > header button > svg {
     transition: none;
   }

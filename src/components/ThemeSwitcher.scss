@@ -4,13 +4,12 @@
   right: 18px;
   z-index: 5;
   padding: 4px;
-  border-radius: 12px;
+  border: 0;
+  border-radius: 10px;
   color: var(--pill-text-active);
   background: transparent;
-  border: 1px solid transparent;
   transition:
     background-color 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.26s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.26s cubic-bezier(0.22, 1, 0.36, 1),
     backdrop-filter 0.26s ease;
 
@@ -19,13 +18,13 @@
   &.is-open,
   &.is-pinned {
     background: var(--pill-background-color);
-    border-color: var(--pill-border-color);
-    box-shadow: var(--cards-highlight), var(--pill-shadow);
-    -webkit-backdrop-filter: blur(18px) saturate(170%);
-    backdrop-filter: blur(18px) saturate(170%);
+    box-shadow: var(--pill-shadow);
+    -webkit-backdrop-filter: blur(12px) saturate(115%);
+    backdrop-filter: blur(12px) saturate(115%);
 
     .theme-trigger {
       opacity: 0.92;
+      filter: none;
     }
 
     .theme-options {
@@ -36,18 +35,12 @@
       transform: translateX(0);
     }
 
-    .effect-options {
-      height: 234px;
-      padding: 4px;
+    .effect-options-shell {
+      grid-template-rows: 1fr;
       opacity: 1;
       visibility: visible;
       pointer-events: auto;
       transform: translateY(0);
-      background: var(--pill-background-color);
-      border-color: var(--pill-border-color);
-      box-shadow: var(--cards-highlight), var(--pill-shadow);
-      -webkit-backdrop-filter: blur(18px) saturate(170%);
-      backdrop-filter: blur(18px) saturate(170%);
     }
   }
 }
@@ -86,22 +79,15 @@
 }
 
 .theme-trigger {
-  opacity: 0.72;
-  background: var(--pill-background-color);
-  border: 1px solid var(--pill-border-color);
-  box-shadow: var(--pill-shadow);
-  -webkit-backdrop-filter: blur(12px) saturate(160%);
-  backdrop-filter: blur(12px) saturate(160%);
+  opacity: 0.56;
+  color: rgba(255, 255, 255, 0.94);
+  filter: drop-shadow(0 1px 4px rgba(15, 23, 42, 0.35));
 
   .theme-switcher:hover &,
   .theme-switcher:focus-within &,
   .theme-switcher.is-open &,
   .theme-switcher.is-pinned & {
-    background: transparent;
-    border-color: transparent;
-    box-shadow: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+    color: inherit;
   }
 }
 
@@ -114,47 +100,54 @@
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transform: translateX(8px);
+  transform: translateX(6px);
   transition:
-    width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.22s ease,
-    visibility 0.22s ease,
-    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease,
+    visibility 0.2s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.effect-options-shell {
+  position: absolute;
+  top: 46px;
+  right: 0;
+  width: 42px;
+  display: grid;
+  grid-template-rows: 0fr;
+  border: 0;
+  border-radius: 10px;
+  background: var(--pill-background-color);
+  box-shadow: var(--pill-shadow);
+  -webkit-backdrop-filter: blur(12px) saturate(115%);
+  backdrop-filter: blur(12px) saturate(115%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition:
+    grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease,
+    visibility 0.2s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .effect-options {
-  position: absolute;
-  top: 48px;
-  right: 0;
-  width: 44px;
-  height: 0;
-  padding: 0 4px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  border-radius: 12px;
-  border: 1px solid transparent;
-  overflow: hidden;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translateY(-6px);
-  transition:
-    height 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-    padding 0.25s ease,
-    opacity 0.22s ease,
-    visibility 0.22s ease,
-    transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .switcher-option {
-  opacity: 0.68;
+  opacity: 0.7;
 
   &.is-active {
     opacity: 1;
     background: var(--pill-background-active);
-    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
   }
 }
 
@@ -170,10 +163,6 @@
       .theme-options {
         width: 182px;
       }
-
-      .effect-options {
-        height: 222px;
-      }
     }
   }
 
@@ -186,7 +175,7 @@
 @media (prefers-reduced-motion: reduce) {
   .theme-switcher,
   .theme-options,
-  .effect-options,
+  .effect-options-shell,
   .theme-trigger,
   .switcher-option {
     transition: none;

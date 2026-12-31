@@ -3,18 +3,16 @@
   height: min(640px, calc(100vh - 96px));
   min-height: 480px;
   overflow: hidden;
-  border: 1px solid var(--popover-border-color);
+  border: 0;
+  border-radius: 12px;
   background: var(--card-background-color);
-  box-shadow: var(--popover-highlight), var(--popover-shadow);
+  box-shadow: var(--popover-shadow);
   -webkit-backdrop-filter: var(--popover-backdrop-filter);
   backdrop-filter: var(--popover-backdrop-filter);
 
-  &.cards:hover,
-  &.cards:active {
+  &.cards:hover {
     background: var(--card-background-color);
-    border-color: var(--popover-border-color);
-    box-shadow: var(--popover-highlight), var(--popover-shadow);
-    transform: translate3d(0, 0, 0);
+    box-shadow: var(--popover-shadow);
   }
 
   &.is-login {
@@ -60,7 +58,7 @@
   gap: 9px;
   opacity: 0.7;
 
-  > .i-icon {
+  > .anim-icon {
     flex: 0 0 auto;
   }
 
@@ -385,7 +383,7 @@
     gap: 4px;
     font-size: 0.72rem;
 
-    .i-icon {
+    .anim-icon {
       display: none;
     }
   }

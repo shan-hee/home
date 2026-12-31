@@ -1,136 +1,119 @@
 #loader-wrapper {
   position: fixed;
-  top: 0;
-  left: 0;
+  inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 999;
+  z-index: 9999;
   overflow: hidden;
+
   .loader {
-    width: 100%;
-    height: 100%;
     position: absolute;
-    top: 0;
-    left: 0;
+    inset: 0;
+    z-index: 2;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    .loader-circle {
-      width: 150px;
-      height: 150px;
-      border-radius: 50%;
-      border: 3px solid transparent;
-      border-top-color: #fff;
-      animation: spin 1.8s linear infinite;
-      z-index: 2;
 
-      &:before {
+    .loader-circle {
+      position: relative;
+      width: 136px;
+      height: 136px;
+      border-radius: 50%;
+      border: 2.5px solid transparent;
+      border-top-color: rgba(255, 255, 255, 0.92);
+      animation: loader-spin 1.6s linear infinite;
+
+      &::before {
         content: "";
         position: absolute;
-        top: 5px;
-        left: 5px;
-        right: 5px;
-        bottom: 5px;
+        inset: 6px;
         border-radius: 50%;
-        border: 3px solid transparent;
-        border-top-color: #a4a4a4;
-        animation: spin-reverse 0.6s linear infinite;
+        border: 2.5px solid transparent;
+        border-top-color: rgba(255, 255, 255, 0.52);
+        animation: loader-spin-reverse 0.75s linear infinite;
       }
 
-      &:after {
+      &::after {
         content: "";
         position: absolute;
-        top: 15px;
-        left: 15px;
-        right: 15px;
-        bottom: 15px;
+        inset: 16px;
         border-radius: 50%;
-        border: 3px solid transparent;
-        border-top-color: #d3d3d3;
-        animation: spin 1s linear infinite;
+        border: 2.5px solid transparent;
+        border-top-color: rgba(255, 255, 255, 0.74);
+        animation: loader-spin 1.1s linear infinite;
       }
     }
+
     .loader-text {
       display: flex;
       flex-direction: column;
       align-items: center;
-      color: #fff;
-      z-index: 2;
-      margin-top: 40px;
-      font-size: 24px;
+      color: rgba(255, 255, 255, 0.92);
+      margin-top: 32px;
+      font-size: 22px;
+
       .tip {
         margin-top: 6px;
-        font-size: 18px;
-        opacity: 0.6;
+        font-size: 15px;
+        opacity: 0.56;
       }
     }
   }
+
   .loader-section {
-    position: fixed;
+    position: absolute;
     top: 0;
     width: 51%;
     height: 100%;
-    background: #333;
+    background: #23252a;
     z-index: 1;
+
     &.section-left {
       left: 0;
     }
+
     &.section-right {
       right: 0;
     }
   }
+
   &.loaded {
-    visibility: hidden;
-    transform: translateY(-100%);
-    transition:
-      transform 0.3s 1s ease-out,
-      visibility 0.3s 1s ease-out;
+    pointer-events: none;
+
     .loader {
-      .loader-circle {
-        animation: none;
-
-        &:before,
-        &:after {
-          animation: none;
-        }
-      }
-
-      .loader-circle,
-      .loader-text {
-        opacity: 0;
-        transition: opacity 0.3s ease-out;
-      }
+      opacity: 0;
+      transition: opacity 0.28s ease-out;
     }
+
     .loader-section {
       &.section-left {
         transform: translateX(-100%);
-        transition: transform 0.5s 0.3s cubic-bezier(0.645, 0.045, 0.355, 1);
+        transition: transform 0.55s 0.2s cubic-bezier(0.645, 0.045, 0.355, 1);
       }
+
       &.section-right {
         transform: translateX(100%);
-        transition: transform 0.5s 0.3s cubic-bezier(0.645, 0.045, 0.355, 1);
+        transition: transform 0.55s 0.2s cubic-bezier(0.645, 0.045, 0.355, 1);
       }
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
     .loader .loader-circle,
-    .loader .loader-circle:before,
-    .loader .loader-circle:after {
+    .loader .loader-circle::before,
+    .loader .loader-circle::after {
       animation: none;
     }
 
-    &.loaded,
-    &.loaded .loader .loader-circle,
-    &.loaded .loader .loader-text,
+    &.loaded .loader,
     &.loaded .loader-section {
       transition: none;
     }
   }
 }
 
-@keyframes spin {
+@keyframes loader-spin {
   0% {
     transform: rotate(0deg);
   }
@@ -139,7 +122,7 @@
   }
 }
 
-@keyframes spin-reverse {
+@keyframes loader-spin-reverse {
   0% {
     transform: rotate(0deg);
   }

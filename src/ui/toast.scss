@@ -11,19 +11,19 @@
 }
 
 .toast-item {
-  min-height: 42px;
+  min-height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 9px;
   padding: 9px 16px;
-  border: 1px solid var(--popover-border-color);
+  border: 0;
   border-radius: 999px;
   color: var(--text-color);
   background: var(--card-background-color);
   -webkit-backdrop-filter: var(--popover-backdrop-filter);
   backdrop-filter: var(--popover-backdrop-filter);
-  box-shadow: var(--popover-highlight), var(--popover-shadow);
+  box-shadow: var(--popover-shadow);
 
   svg {
     width: 16px;

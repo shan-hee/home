@@ -133,50 +133,52 @@ export default function ThemeSwitcher() {
           })}
         </div>
       </div>
-      <div className="effect-options" role="group" aria-label="背景特效与壁纸">
-        {wallpaperSource !== "bing" && (
+      <div className="effect-options-shell">
+        <div className="effect-options" role="group" aria-label="背景特效与壁纸">
+          {wallpaperSource !== "bing" && (
+            <AnimateIcon asChild>
+              <button
+                type="button"
+                className="switcher-option"
+                aria-label="切换下一张壁纸"
+                title="换一张壁纸"
+                onClick={triggerWallpaperSwitch}
+              >
+                <ImageIcon size={18} />
+              </button>
+            </AnimateIcon>
+          )}
           <AnimateIcon asChild>
             <button
               type="button"
-              className="switcher-option"
-              aria-label="切换下一张壁纸"
-              title="换一张壁纸"
-              onClick={triggerWallpaperSwitch}
+              className={`switcher-option${effectsMode === "auto" ? " is-active" : ""}`}
+              aria-label={effectsMode === "auto" ? "关闭自动特效" : "启用自动特效"}
+              title="自动特效"
+              aria-pressed={effectsMode === "auto"}
+              onClick={() => update({ effectsMode: effectsMode === "auto" ? "off" : "auto", selectedEffects: [] })}
             >
-              <ImageIcon size={18} />
+              <SparklesIcon size={18} />
             </button>
           </AnimateIcon>
-        )}
-        <AnimateIcon asChild>
-          <button
-            type="button"
-            className={`switcher-option${effectsMode === "auto" ? " is-active" : ""}`}
-            aria-label={effectsMode === "auto" ? "关闭自动特效" : "启用自动特效"}
-            title="自动特效"
-            aria-pressed={effectsMode === "auto"}
-            onClick={() => update({ effectsMode: effectsMode === "auto" ? "off" : "auto", selectedEffects: [] })}
-          >
-            <SparklesIcon size={18} />
-          </button>
-        </AnimateIcon>
-        {effectOptions.map((option) => {
-          const OptionIcon = option.icon;
-          const active = effectsMode === "manual" && selectedEffects.includes(option.value);
-          return (
-            <AnimateIcon key={option.value} asChild>
-              <button
-                type="button"
-                className={`switcher-option${active ? " is-active" : ""}`}
-                aria-label={`${active ? "关闭" : "开启"}${option.label}特效`}
-                title={option.label}
-                aria-pressed={active}
-                onClick={() => toggleEffect(option.value)}
-              >
-                <OptionIcon size={18} />
-              </button>
-            </AnimateIcon>
-          );
-        })}
+          {effectOptions.map((option) => {
+            const OptionIcon = option.icon;
+            const active = effectsMode === "manual" && selectedEffects.includes(option.value);
+            return (
+              <AnimateIcon key={option.value} asChild>
+                <button
+                  type="button"
+                  className={`switcher-option${active ? " is-active" : ""}`}
+                  aria-label={`${active ? "关闭" : "开启"}${option.label}特效`}
+                  title={option.label}
+                  aria-pressed={active}
+                  onClick={() => toggleEffect(option.value)}
+                >
+                  <OptionIcon size={18} />
+                </button>
+              </AnimateIcon>
+            );
+          })}
+        </div>
       </div>
     </nav>
   );

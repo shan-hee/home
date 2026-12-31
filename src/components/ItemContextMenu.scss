@@ -3,13 +3,13 @@
   z-index: 140;
   width: 158px;
   padding: 5px;
-  border: 1px solid var(--popover-border-color);
+  border: 0;
   border-radius: 10px;
   color: var(--text-color);
   background: var(--card-background-color);
   -webkit-backdrop-filter: var(--popover-backdrop-filter);
   backdrop-filter: var(--popover-backdrop-filter);
-  box-shadow: var(--popover-highlight), var(--popover-shadow);
+  box-shadow: var(--popover-shadow);
 
   .menu-divider {
     height: 1px;
