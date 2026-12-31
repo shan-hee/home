@@ -1,77 +1,64 @@
-import dayjs from "dayjs";
 import { toast } from "@/ui/toast";
 
 // 时钟
 export const getCurrentTime = () => {
-  let time = new Date();
-  let year = time.getFullYear();
-  let month = time.getMonth() + 1 < 10 ? "0" + (time.getMonth() + 1) : time.getMonth() + 1;
-  let day = time.getDate() < 10 ? "0" + time.getDate() : time.getDate();
-  let hour = time.getHours() < 10 ? "0" + time.getHours() : time.getHours();
-  let minute = time.getMinutes() < 10 ? "0" + time.getMinutes() : time.getMinutes();
-  let second = time.getSeconds() < 10 ? "0" + time.getSeconds() : time.getSeconds();
-  let weekday = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
-  let currentTime = {
+  const time = new Date();
+  const year = time.getFullYear();
+  const month = String(time.getMonth() + 1).padStart(2, "0");
+  const day = String(time.getDate()).padStart(2, "0");
+  const hour = String(time.getHours()).padStart(2, "0");
+  const minute = String(time.getMinutes()).padStart(2, "0");
+  const second = String(time.getSeconds()).padStart(2, "0");
+  const weekdays = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+  return {
     year,
     month,
     day,
     hour,
     minute,
     second,
-    weekday: weekday[time.getDay()],
+    weekday: weekdays[time.getDay()]!,
   };
-  return currentTime;
 };
 
 // 时光胶囊
 export const getTimeCapsule = () => {
-  const now = dayjs();
-  type CapsuleUnit = "day" | "week" | "month" | "year";
-  const dayText: Record<CapsuleUnit, string> = {
-    day: "今日",
-    week: "本周",
-    month: "本月",
-    year: "本年",
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const date = now.getDate();
+
+  const buildItem = (name: string, total: number, passed: number) => {
+    const clampedPassed = Math.min(total, Math.max(0, passed));
+    const remaining = total - clampedPassed;
+    const percentage = ((clampedPassed / total) * 100).toFixed(2);
+    return { name, total, passed: clampedPassed, remaining, percentage };
   };
-  /**
-   * 计算时间差的函数
-   * @param {String} unit 时间单位，可以是 'day', 'week', 'month', 'year'
-   */
-  const getDifference = (unit: CapsuleUnit) => {
-    // 获取当前时间单位的开始时间
-    const start = now.startOf(unit);
-    // 获取当前时间单位的结束时间
-    const end = now.endOf(unit);
-    // 计算总的天数或小时数
-    const total = end.diff(start, unit === "day" ? "hour" : "day") + 1;
-    // 计算已经过去的天数或小时数
-    let passed = now.diff(start, unit === "day" ? "hour" : "day");
-    if (unit === "week") {
-      passed = (passed + 6) % 7;
-    }
-    const remaining = total - passed;
-    const percentage = (passed / total) * 100;
-    // 返回数据
-    return {
-      name: dayText[unit],
-      total: total,
-      passed: passed,
-      remaining: remaining,
-      percentage: percentage.toFixed(2),
-    };
-  };
+
+  const dayPassed = now.getHours();
+  const weekPassed = (now.getDay() + 6) % 7;
+  const monthTotal = new Date(year, month + 1, 0).getDate();
+  const monthPassed = date - 1;
+
+  const startOfYear = new Date(year, 0, 1);
+  const startOfNextYear = new Date(year + 1, 0, 1);
+  const startOfToday = new Date(year, month, date);
+  const msPerDay = 24 * 60 * 60 * 1000;
+  const yearTotal = Math.round((startOfNextYear.getTime() - startOfYear.getTime()) / msPerDay);
+  const yearPassed = Math.round((startOfToday.getTime() - startOfYear.getTime()) / msPerDay);
+
   return {
-    day: getDifference("day"),
-    week: getDifference("week"),
-    month: getDifference("month"),
-    year: getDifference("year"),
+    day: buildItem("今日", 24, dayPassed),
+    week: buildItem("本周", 7, weekPassed),
+    month: buildItem("本月", monthTotal, monthPassed),
+    year: buildItem("本年", yearTotal, yearPassed),
   };
 };
 
 // 欢迎提示
 export const helloInit = () => {
   const hour = new Date().getHours();
-  let hello: string | null = null;
+  let hello: string;
   if (hour < 5) {
     hello = "凌晨好，该睡了啦！";
   } else if (hour < 7) {
@@ -92,17 +79,17 @@ export const helloInit = () => {
     hello = "深夜好！夜深了，晚安噢w";
   } else {
     hello = "深夜好！都快凌晨了啦，早点休息哦~";
-  };
+  }
   toast(`${hello} 欢迎来到我的主页`);
 };
 
 // 默哀模式
 const anniversaries: Record<string, string> = {
-  4.4: "清明节",
-  5.12: "汶川大地震纪念日",
-  7.7: "中国人民抗日战争纪念日",
-  9.18: "九·一八事变纪念日",
-  12.13: "南京大屠杀死难者国家公祭日",
+  "4.4": "清明节",
+  "5.12": "汶川大地震纪念日",
+  "7.7": "中国人民抗日战争纪念日",
+  "9.18": "九·一八事变纪念日",
+  "12.13": "南京大屠杀死难者国家公祭日",
 };
 export const checkDays = () => {
   const myDate = new Date();
@@ -117,24 +104,45 @@ export const checkDays = () => {
   }
 };
 
+const parseLocalDate = (value: Date | string): Date | null => {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    const year = Number(isoMatch[1]);
+    const month = Number(isoMatch[2]);
+    const day = Number(isoMatch[3]);
+    const parsed = new Date(year, month - 1, day);
+    if (parsed.getFullYear() === year && parsed.getMonth() === month - 1 && parsed.getDate() === day) {
+      return parsed;
+    }
+    return null;
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
 // 建站日期统计
-export const siteDateStatistics = (startDate: Date) => {
+export const siteDateStatistics = (input: Date | string) => {
+  const startDate = parseLocalDate(input);
+  if (!startDate) return "";
   const currentDate = new Date();
   let years = currentDate.getFullYear() - startDate.getFullYear();
   let months = currentDate.getMonth() - startDate.getMonth();
   let days = currentDate.getDate() - startDate.getDate();
 
-  // 如果天数或月份为负数，则调整天数和月份
   if (days < 0) {
-    months--;
-    const lastMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 0);
-    days += lastMonth.getDate();
+    months -= 1;
+    const daysInPreviousMonth = new Date(currentDate.getFullYear(), currentDate.getMonth(), 0).getDate();
+    days += daysInPreviousMonth;
   }
 
   if (months < 0) {
-    years--;
+    years -= 1;
     months += 12;
   }
 
+  if (years < 0) return "";
   return `本站已经苟活了 ${years} 年 ${months} 月 ${days} 天`;
 };

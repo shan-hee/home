@@ -5,7 +5,7 @@ import type { PagesContext } from "../../lib/types";
 export const onRequestGet = async (context: PagesContext) => {
   const requestId = getRequestId(context.request);
   try {
-    const session = await getOwnerSession(context.request, context.env);
+    const session = await getOwnerSession(context.request, context.env, true, context.waitUntil);
     if (!session) {
       return apiResponse({ authenticated: false }, requestId, {
         headers: { "set-cookie": clearSessionCookie(context.request) },

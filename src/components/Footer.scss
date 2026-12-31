@@ -16,6 +16,28 @@
     z-index: 1250;
   }
 
+  &.is-hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  @media (max-height: 650px) {
+    &.f-ter {
+      top: calc(650px - 46px);
+      bottom: auto;
+
+      @media (min-width: 360px) {
+        padding-left: 6px;
+      }
+    }
+  }
+
+  @media (max-width: 360px) {
+    &.f-ter {
+      width: 360px;
+    }
+  }
+
   .power {
     animation: fade 0.3s;
   }

@@ -19,39 +19,68 @@
     }
   }
 
-  .swiper {
+  .links-carousel {
+    position: relative;
     left: -10px;
     width: calc(100% + 20px);
     padding: 5px 10px 0;
     z-index: 0;
+  }
 
-    .swiper-slide {
-      height: 100%;
+  .links-track {
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    gap: 40px;
+
+    &::-webkit-scrollbar {
+      display: none;
     }
 
-    .swiper-pagination {
-      margin-top: 12px;
-      display: flex;
-      flex-direction: row;
-      align-items: center;
-      justify-content: center;
+    &.is-drag-locked {
+      overflow-x: hidden;
+      touch-action: none;
+    }
+  }
 
-      .swiper-pagination-bullet {
-        background-color: rgba(245, 245, 245, 1);
-        width: 20px;
-        height: 4px;
-        margin: 0 4px;
-        border-radius: 4px;
-        opacity: 0.2;
-        transition: opacity 0.3s;
+  .links-page {
+    flex: 0 0 100%;
+    min-width: 100%;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
 
-        &.swiper-pagination-bullet-active {
-          opacity: 1;
-        }
+  .links-pagination {
+    margin-top: 12px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
 
-        &:hover {
-          opacity: 1;
-        }
+    button {
+      background-color: rgba(245, 245, 245, 1);
+      width: 20px;
+      height: 4px;
+      padding: 0;
+      border: 0;
+      border-radius: 4px;
+      opacity: 0.2;
+      cursor: pointer;
+      transition: opacity 0.3s;
+
+      &.is-active,
+      &:hover {
+        opacity: 1;
+      }
+
+      &:focus-visible {
+        opacity: 1;
+        outline: 2px solid rgba(245, 245, 245, 0.72);
+        outline-offset: 2px;
       }
     }
   }

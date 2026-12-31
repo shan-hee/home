@@ -3,8 +3,10 @@ APP_ENV = "development"
 
 # 单所有者登录密码。由所有者设置，至少 8 个字符，不得提交真实值。
 OWNER_PASSWORD = ""
-# 用于登录限流的 IP 摘要密钥，应使用 `openssl rand -base64 48` 生成。
+# 用于登录限流与音乐解析令牌签名的密钥，应使用 `openssl rand -base64 48` 生成（至少 32 个字符）。
 IP_HASH_SECRET = ""
+# 可选：会话有效期（天），范围 1-90，默认 30。
+SESSION_TTL_DAYS = "30"
 
 # 网易云音乐播放地址解析服务密钥；登录 https://api.chksz.com/ 后获取。
 CHKSZ_API_KEY = ""

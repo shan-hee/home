@@ -2,10 +2,8 @@ import { apiResponse, errorResponse, getRequestId, requireSameOrigin } from "../
 import {
   clearSessionCookie,
   getOwnerSession,
-  sessionTokenFromRequest,
-  writeAuditLog,
+  prepareAuditLog,
 } from "../../lib/auth";
-import { sha256Hex } from "../../lib/crypto";
 import type { PagesContext } from "../../lib/types";
 
 export const onRequestPost = async (context: PagesContext) => {
@@ -13,16 +11,27 @@ export const onRequestPost = async (context: PagesContext) => {
   try {
     requireSameOrigin(context.request);
     const session = await getOwnerSession(context.request, context.env, false);
-    const rawToken = sessionTokenFromRequest(context.request);
 
     if (session) {
-      await writeAuditLog(context.env, session, "auth.logout", "session");
-    }
-    if (rawToken) {
-      const tokenHash = await sha256Hex(rawToken);
-      await context.env.DB.prepare(
-        "UPDATE auth_sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL",
-      ).bind(new Date().toISOString(), tokenHash).run();
+      const now = new Date().toISOString();
+      await context.env.DB.batch([
+        context.env.DB.prepare(
+          "UPDATE auth_sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL",
+        ).bind(now, session.tokenHash),
+        context.env.DB.prepare(`
+          UPDATE owner_devices
+          SET revoked_at = ?
+          WHERE id = ?
+            AND revoked_at IS NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM auth_sessions
+              WHERE auth_sessions.device_id = owner_devices.id
+                AND auth_sessions.revoked_at IS NULL
+                AND auth_sessions.expires_at > ?
+            )
+        `).bind(now, session.deviceId, now),
+        prepareAuditLog(context.env, session, "auth.logout", "session", {}, now),
+      ]);
     }
 
     return apiResponse({ authenticated: false }, requestId, {

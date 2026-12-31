@@ -38,12 +38,14 @@ export default function ThemedSelect({ value, options, onChange, ariaLabel, clas
   const menu = useRef<HTMLDivElement>(null);
   const selectedOption = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
+  const focusTimer = useRef<number | null>(null);
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<ThemedSelectPosition | null>(null);
   const [query, setQuery] = useState("");
   const current = options.find((option) => option.value === value) ?? options[0];
   const optionCount = options.length;
   const unavailable = disabled || optionCount === 0;
+  const isOpen = open && !unavailable;
   const mediaOptions = options.some((option) => option.imageUrl || option.description);
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const visibleOptions = normalizedQuery
@@ -73,7 +75,13 @@ export default function ThemedSelect({ value, options, onChange, ariaLabel, clas
     setOpen(false);
     setPosition(null);
     setQuery("");
-    if (restoreFocus) window.setTimeout(() => trigger.current?.focus());
+    if (restoreFocus) {
+      if (focusTimer.current !== null) window.clearTimeout(focusTimer.current);
+      focusTimer.current = window.setTimeout(() => {
+        focusTimer.current = null;
+        trigger.current?.focus();
+      });
+    }
   }, []);
 
   const show = () => {
@@ -82,10 +90,13 @@ export default function ThemedSelect({ value, options, onChange, ariaLabel, clas
     setOpen(true);
   };
 
+  useEffect(() => () => {
+    if (focusTimer.current !== null) window.clearTimeout(focusTimer.current);
+  }, []);
+
   useEffect(() => {
-    if (!open) return;
-    positionMenu();
-    window.setTimeout(() => {
+    if (!isOpen) return;
+    const timer = window.setTimeout(() => {
       selectedOption.current?.scrollIntoView({ block: "nearest" });
       if (searchable) searchInput.current?.focus();
       else selectedOption.current?.focus();
@@ -101,15 +112,12 @@ export default function ThemedSelect({ value, options, onChange, ariaLabel, clas
     window.addEventListener("resize", positionMenu);
     window.addEventListener("scroll", repositionOnScroll, true);
     return () => {
+      window.clearTimeout(timer);
       document.removeEventListener("pointerdown", closeOnPointerDown);
       window.removeEventListener("resize", positionMenu);
       window.removeEventListener("scroll", repositionOnScroll, true);
     };
-  }, [close, open, positionMenu, searchable]);
-
-  useEffect(() => {
-    if (unavailable) close();
-  }, [close, unavailable]);
+  }, [close, isOpen, positionMenu, searchable]);
 
   const moveFocus = (direction: 1 | -1) => {
     const items = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
@@ -120,15 +128,15 @@ export default function ThemedSelect({ value, options, onChange, ariaLabel, clas
   };
 
   return <div className={`themed-select${className ? ` ${className}` : ""}`}>
-    <button ref={trigger} type="button" className="themed-select-trigger" aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listboxId : undefined} disabled={unavailable} onClick={() => open ? close() : show()} onKeyDown={(event) => {
-      if (!open && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+    <button ref={trigger} type="button" className="themed-select-trigger" aria-label={ariaLabel} aria-haspopup="listbox" aria-expanded={isOpen} aria-controls={isOpen ? listboxId : undefined} disabled={unavailable} onClick={() => isOpen ? close() : show()} onKeyDown={(event) => {
+      if (!isOpen && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
         event.preventDefault();
         show();
       }
     }}>
       <span>{current?.label || "请选择"}</span><span className="themed-select-arrow" aria-hidden="true" />
     </button>
-    {open && position && createPortal(<div ref={menu} className="themed-select-menu" style={position} onKeyDown={(event) => {
+    {isOpen && position && createPortal(<div ref={menu} className="themed-select-menu" style={position} onKeyDown={(event) => {
       if (event.key === "Escape") { event.preventDefault(); close(true); }
       else if (event.key === "ArrowDown") { event.preventDefault(); moveFocus(1); }
       else if (event.key === "ArrowUp") { event.preventDefault(); moveFocus(-1); }

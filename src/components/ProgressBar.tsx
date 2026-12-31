@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
-import { useMainStore } from "@/store";
+import { useMainStore } from "@/stores/main";
 import "@/components/ProgressBar.scss";
 
 const formatTime = (seconds: number) => {

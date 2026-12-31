@@ -5,18 +5,12 @@
  * Released under the MIT License.
  */
 
-import { useMainStore } from "@/store";
 let styleElement: HTMLStyleElement | null = null;
 let lanternContainer: HTMLDivElement | null = null;
 
 // 初始化灯笼特效
 export function initLantern() {
-  const store = useMainStore.getState();
-  if (styleElement || lanternContainer) {
-    store.patch({ showLantern: true });
-    return;
-  };
-  store.patch({ showLantern: true });
+  if (styleElement || lanternContainer) return;
   styleElement = document.createElement('style');
   styleElement.type = 'text/css';
   styleElement.innerHTML = `
@@ -172,6 +166,7 @@ export function initLantern() {
   `;
   lanternContainer = document.createElement('div');
   lanternContainer.className = 'j-china-lantern';
+  lanternContainer.setAttribute('aria-hidden', 'true');
   lanternContainer.innerHTML = `
     <div class="lantern__warpper">
       <div class="lantern__box">
@@ -215,6 +210,5 @@ export function closeLantern() {
   if (lanternContainer && lanternContainer.parentNode === document.body) {
     document.body.removeChild(lanternContainer);
     lanternContainer = null;
-  };
-  useMainStore.getState().patch({ showLantern: false });
-};
+  }
+}

@@ -16,8 +16,13 @@ interface DeviceRow {
 export const onRequestGet = async (context: PagesContext) => {
   const requestId = getRequestId(context.request);
   try {
-    const session = await requireOwnerSession(context.request, context.env);
-    await cleanupExpiredData(context.env);
+    const session = await requireOwnerSession(context.request, context.env, context.waitUntil);
+    const cleanup = cleanupExpiredData(context.env).catch((error) => {
+      console.error("后台清理过期数据失败：", error);
+    });
+    if (context.waitUntil) context.waitUntil(cleanup);
+    else await cleanup;
+
     const result = await context.env.DB.prepare(`
       SELECT
         devices.id,
@@ -34,6 +39,7 @@ export const onRequestGet = async (context: PagesContext) => {
         AND sessions.expires_at > ?
       GROUP BY devices.id
       ORDER BY devices.last_seen_at DESC
+      LIMIT 100
     `).bind(new Date().toISOString()).all<DeviceRow>();
 
     return apiResponse({

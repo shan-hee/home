@@ -8,7 +8,7 @@ import PlayerSeekBar from "@/components/PlayerSeekBar";
 import ThemedSelect from "@/components/ThemedSelect";
 import VolumeSlider from "@/components/VolumeSlider";
 import { ApiClientError } from "@/services/apiClient";
-import { useMainStore } from "@/store";
+import { useMainStore } from "@/stores/main";
 import { loadPlayerPreferences, savePlayerPreferences } from "@/stores/playerPreferences";
 import { useSiteContentStore } from "@/stores/siteContent";
 import type { MainState } from "@/typings/store";
@@ -29,6 +29,9 @@ interface LyricLine {
 }
 type PlaybackSource = { url: string; source: "chksz" | "original" };
 
+const EMPTY_PLAYLIST: PlaylistItem[] = [];
+const EMPTY_LYRICS: LyricLine[] = [];
+
 const modes: Array<{ value: MainState["playerOrder"]; label: string; icon: typeof PlayCycle }> = [
   { value: "list", label: "列表循环", icon: PlayCycle },
   { value: "single", label: "单曲循环", icon: LoopOnce },
@@ -47,7 +50,36 @@ function PlaybackToggleIcon({ playing, size, strokeWidth }: { playing: boolean; 
 }
 
 function QueueTrackCover({ track, playing = false }: { track: PlaylistItem; playing?: boolean }) {
-  return <span className="queue-track-cover" aria-hidden="true">{track.cover ? <img src={track.cover} alt="" /> : <span className="queue-cover-placeholder"><MusicOne theme="outline" size="24" /></span>}<span className="queue-track-action"><PlaybackToggleIcon playing={playing} size={22} /></span></span>;
+  return <span className="queue-track-cover" aria-hidden="true">{track.cover ? <img src={track.cover} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <span className="queue-cover-placeholder"><MusicOne theme="outline" size="24" /></span>}<span className="queue-track-action"><PlaybackToggleIcon playing={playing} size={22} /></span></span>;
+}
+
+function ConnectedPlayerSeekBar({ className, showTime = false, onSeek }: { className?: string; showTime?: boolean; onSeek: (value: number) => void }) {
+  const currentTime = useMainStore((state) => state.playerCurrentTime);
+  const duration = useMainStore((state) => state.playerDuration);
+  return <PlayerSeekBar className={className} currentTime={currentTime} duration={duration} showTime={showTime} onSeek={onSeek} />;
+}
+
+const usableLyric = (value: string | undefined) => Boolean(value?.trim()) && !["loading", "not available", "歌词加载中..."].includes(value!.trim().toLowerCase());
+
+function FooterLyricSync({ lyrics, trackName, trackArtist }: { lyrics: LyricLine[]; trackName?: string; trackArtist?: string }) {
+  const currentTime = useMainStore((state) => state.playerCurrentTime);
+  const patch = useMainStore((state) => state.patch);
+
+  useEffect(() => {
+    let active = -1;
+    for (let lineIndex = 0; lineIndex < lyrics.length; lineIndex += 1) {
+      if (lyrics[lineIndex]!.startTime <= currentTime) active = lineIndex;
+      else break;
+    }
+    const line = active >= 0 ? lyrics[active]?.text : undefined;
+    const fallback = `${trackName || "未知歌曲"} · ${trackArtist || "未知歌手"}`;
+    const nextLyric = usableLyric(line) ? line!.replace(/&nbsp;/g, " ") : fallback;
+    if (useMainStore.getState().playerLyric !== nextLyric) {
+      patch({ playerLyric: nextLyric });
+    }
+  }, [currentTime, lyrics, patch, trackArtist, trackName]);
+
+  return null;
 }
 
 interface CompactPlayerSurfaceProps {
@@ -60,8 +92,6 @@ interface CompactPlayerSurfaceProps {
   onSaveVolume: (value: number) => void;
   displayName: string;
   artist?: string;
-  currentTime: number;
-  duration: number;
   volume: number;
   effectiveVolume: number;
   volumeIcon: ReactNode;
@@ -70,7 +100,7 @@ interface CompactPlayerSurfaceProps {
   hideProgress: boolean;
 }
 
-function CompactPlayerSurface({ onOpen, onToggle, onChange, onSeek, onToggleMute, onPreviewVolume, onSaveVolume, displayName, artist, currentTime, duration, volume, effectiveVolume, volumeIcon, playing, ready, hideProgress }: CompactPlayerSurfaceProps) {
+function CompactPlayerSurface({ onOpen, onToggle, onChange, onSeek, onToggleMute, onPreviewVolume, onSaveVolume, displayName, artist, volume, effectiveVolume, volumeIcon, playing, ready, hideProgress }: CompactPlayerSurfaceProps) {
   return <div className="compact-player">
     <div className="compact-controls">
       <button type="button" aria-label="打开播放列表" onClick={onOpen}><MusicList theme="filled" size="24" strokeWidth={5} fill="currentColor" /></button>
@@ -80,7 +110,7 @@ function CompactPlayerSurface({ onOpen, onToggle, onChange, onSeek, onToggleMute
       <div className="volume-control compact-volume"><button type="button" aria-label={effectiveVolume === 0 ? "恢复音量" : "静音"} onClick={onToggleMute}>{volumeIcon}</button><div className="volume-popover"><VolumeSlider value={volume} onPreview={onPreviewVolume} onCommit={onSaveVolume} /></div></div>
     </div>
     <div className="compact-meta"><span className="track-name">{displayName}</span>{artist && <span className="track-artist">{artist}</span>}</div>
-    <div className={`compact-seek-shell${hideProgress ? " is-hidden" : ""}`}><PlayerSeekBar className="compact-seek" currentTime={currentTime} duration={duration} onSeek={onSeek} /></div>
+    <div className={`compact-seek-shell${hideProgress ? " is-hidden" : ""}`}><ConnectedPlayerSeekBar className="compact-seek" onSeek={onSeek} /></div>
   </div>;
 }
 
@@ -271,16 +301,15 @@ const KaraokeLyrics = memo(function KaraokeLyrics({ lyrics, audio, artist }: { l
     if (!container || !active) return;
     const panelRect = container.getBoundingClientRect();
     const lineRect = active.getBoundingClientRect();
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     container.scrollTo({
       top: Math.max(0, container.scrollTop + lineRect.top - panelRect.top - (container.clientHeight - lineRect.height) / 2),
-      behavior: "smooth",
+      behavior: reduceMotion ? "auto" : "smooth",
     });
   }, [activeLine]);
 
   return <div ref={panel} className="lyrics-panel" aria-label="歌词">{lyrics.length ? lyrics.map((line, lineIndex) => <KaraokeLyricLine key={`${line.startTime}-${lineIndex}`} line={line} lineIndex={lineIndex} active={activeLine === lineIndex} />) : <div className="lyrics-placeholder"><strong>{artist || "未知歌手"}</strong><span>歌词数据将在播放后显示</span></div>}</div>;
 });
-
-const usableLyric = (value: string | undefined) => Boolean(value?.trim()) && !["loading", "not available", "歌词加载中..."].includes(value!.trim().toLowerCase());
 
 const mediaUsesSource = (media: HTMLMediaElement, source: string | undefined) => {
   if (!source || !media.currentSrc) return false;
@@ -291,21 +320,21 @@ const mediaUsesSource = (media: HTMLMediaElement, source: string | undefined) =>
   }
 };
 
-export default function Music() {
+function Music() {
   const audio = useRef<HTMLAudioElement>(null);
   const sourceGeneration = useRef(0);
-  const sourceRequestSerial = useRef(0);
-  const sourceRequests = useRef(new Map<string, number>());
+  const sourceRequests = useRef(new Map<string, AbortController>());
   const playlistRequest = useRef(0);
   const lyricsTrackId = useRef<string | null>(null);
   const playAttempt = useRef(0);
   const failedSources = useRef(new Set<string>());
-  const previousVolume = useRef(useMainStore.getState().musicVolume || .3);
+  const previousVolume = useRef(useMainStore.getState().musicVolume || 0.3);
   const volumeFrame = useRef<number | null>(null);
-  const pendingVolume = useRef(useMainStore.getState().musicVolume || .3);
+  const pendingVolume = useRef(useMainStore.getState().musicVolume || 0.3);
   const queuePlaylistPicker = useRef<HTMLDivElement>(null);
   const [storedPlayerPreferences] = useState(loadPlayerPreferences);
-  const hasLocalPlayerPreferences = useRef(storedPlayerPreferences !== null);
+  const [localVolume, setLocalVolume] = useState<number | null>(() => storedPlayerPreferences?.musicVolume ?? null);
+  const hasLocalOrder = useRef(storedPlayerPreferences?.playerOrder !== undefined);
   const preferredPlaylistId = useRef(storedPlayerPreferences?.activeMusicPlaylistId || "");
 
   const [playlists, setPlaylists] = useState<MusicPlaylistSummary[]>([]);
@@ -316,8 +345,7 @@ export default function Music() {
   const [playlistError, setPlaylistError] = useState("");
   const [sources, setSources] = useState<Record<string, PlaybackSource>>({});
   const [index, setIndex] = useState(0);
-  const [lyrics, setLyrics] = useState<LyricLine[]>([]);
-  const [volume, setVolume] = useState(() => useMainStore.getState().musicVolume ?? 0.3);
+  const [lyricState, setLyricState] = useState<{ trackId: string; lines: LyricLine[] }>({ trackId: "", lines: EMPTY_LYRICS });
   const [muted, setMuted] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const musicConfig = useSiteContentStore((state) => state.snapshot.sections.music);
@@ -325,8 +353,6 @@ export default function Music() {
   const preferences = useSiteContentStore((state) => state.snapshot.sections.preferences);
   const status = useMainStore((state) => state.playerStatus);
   const playIntent = useMainStore((state) => state.playerPlayIntent);
-  const currentTime = useMainStore((state) => state.playerCurrentTime);
-  const duration = useMainStore((state) => state.playerDuration);
   const ready = useMainStore((state) => state.musicIsOk);
   const error = useMainStore((state) => state.playerError);
   const footerShow = useMainStore((state) => state.footerPlayerShow);
@@ -337,72 +363,89 @@ export default function Music() {
   const autoplay = preferences.playerAutoplay;
   const patch = useMainStore((state) => state.patch);
   const setStatus = useMainStore((state) => state.setPlayerStatus);
-  const playlist = playlistCache[playbackPlaylistId] || [];
-  const visiblePlaylist = playlistCache[visiblePlaylistId] || [];
+
+  const playlist = playlistCache[playbackPlaylistId] ?? EMPTY_PLAYLIST;
+  const visiblePlaylist = playlistCache[visiblePlaylistId] ?? EMPTY_PLAYLIST;
   const visiblePlaylistSummary = playlists.find((item) => item.id === visiblePlaylistId);
   const current = playlist[index] ?? null;
+  const currentCover = current?.cover || "";
   const currentSource = current ? sources[current.id] : undefined;
   const playbackUrl = currentSource?.url;
   const actuallyPlaying = status === "playing";
   const playing = playIntent;
   const displayName = current?.name || useMainStore.getState().playerTitle || error || "播放器准备中";
   const currentMode = modes.find((mode) => mode.value === order) ?? modes[0]!;
-  const effectiveVolume = muted ? 0 : volume;
   const footerActive = footerShow && ready;
-  const activeLyric = useMemo(() => {
-    let active = -1;
-    for (let lineIndex = 0; lineIndex < lyrics.length; lineIndex += 1) {
-      if (lyrics[lineIndex]!.startTime <= currentTime) active = lineIndex; else break;
-    }
-    return active;
-  }, [currentTime, lyrics]);
-  const backgroundStyle = useMemo<CSSProperties>(() => current?.cover ? { backgroundImage: `url(${JSON.stringify(current.cover)})` } : {}, [current?.cover]);
+  const lyrics = current && lyricState.trackId === current.id ? lyricState.lines : EMPTY_LYRICS;
+  const backgroundStyle = useMemo<CSSProperties>(
+    () => (currentCover ? { backgroundImage: `url(${JSON.stringify(currentCover)})` } : {}),
+    [currentCover],
+  );
 
   const persistPlayerPreferences = useCallback((next: Partial<Pick<MainState, "musicVolume" | "playerOrder">> & { activeMusicPlaylistId?: string }) => {
-    const state = useMainStore.getState();
     if (next.activeMusicPlaylistId !== undefined) preferredPlaylistId.current = next.activeMusicPlaylistId;
-    savePlayerPreferences({
-      musicVolume: next.musicVolume ?? state.musicVolume,
-      playerOrder: next.playerOrder ?? state.playerOrder,
-      activeMusicPlaylistId: next.activeMusicPlaylistId ?? preferredPlaylistId.current,
-    });
-    hasLocalPlayerPreferences.current = true;
+    if (next.playerOrder !== undefined) hasLocalOrder.current = true;
+    savePlayerPreferences(next);
   }, []);
 
   useEffect(() => {
-    if (hasLocalPlayerPreferences.current) return;
-    patch({ musicVolume: preferences.playerDefaultVolume, playerOrder: preferences.playerDefaultOrder });
-    setVolume(preferences.playerDefaultVolume);
-  }, [patch, preferences.playerDefaultOrder, preferences.playerDefaultVolume]);
+    const patchValues: Partial<MainState> = {};
+    if (localVolume === null) {
+      patchValues.musicVolume = preferences.playerDefaultVolume;
+      pendingVolume.current = preferences.playerDefaultVolume;
+      if (audio.current) audio.current.volume = preferences.playerDefaultVolume;
+    }
+    if (!hasLocalOrder.current) {
+      patchValues.playerOrder = preferences.playerDefaultOrder;
+    }
+    if (Object.keys(patchValues).length > 0) patch(patchValues);
+  }, [localVolume, patch, preferences.playerDefaultOrder, preferences.playerDefaultVolume]);
+
+  const effectiveDisplayVolume = localVolume ?? preferences.playerDefaultVolume;
+  const resolvedEffectiveVolume = muted ? 0 : effectiveDisplayVolume;
 
   useEffect(() => {
-    const reload = () => setReloadToken((value) => value + 1);
-    window.addEventListener("online", reload);
-    return () => window.removeEventListener("online", reload);
+    const reloadOnRecover = () => {
+      if (!useMainStore.getState().musicIsOk) {
+        setReloadToken((value) => value + 1);
+      }
+    };
+    window.addEventListener("online", reloadOnRecover);
+    return () => window.removeEventListener("online", reloadOnRecover);
   }, []);
 
   useEffect(() => {
     let alive = true;
     let retryTimer: number | null = null;
+    const activeRequests = sourceRequests.current;
     playlistRequest.current += 1;
     sourceGeneration.current += 1;
-    sourceRequests.current.clear();
+    activeRequests.forEach((controller) => controller.abort());
+    activeRequests.clear();
     playAttempt.current += 1;
     failedSources.current.clear();
-    setPlaylists([]); setPlaylistCache({}); setPlaybackPlaylistId(""); setVisiblePlaylistId(""); setLoadingPlaylistId(""); setPlaylistError(""); setSources({}); setIndex(0); setLyrics([]);
+    lyricsTrackId.current = null;
     patch({ playerStatus: "loading", playerPlayIntent: false, musicIsOk: false, playerError: null, playerCurrentTime: 0, playerDuration: 0 });
     void getMusicCatalog(musicRevision, preferredPlaylistId.current).then((catalog) => {
       if (!catalog.playlists.length || !catalog.playlistId || !catalog.tracks.length) throw new Error("播放列表为空");
       if (!alive) return;
       persistPlayerPreferences({ activeMusicPlaylistId: catalog.playlistId });
       setIndex(0);
+      setSources({});
+      setLoadingPlaylistId("");
+      setPlaylistError("");
       setPlaylists(catalog.playlists);
       setPlaylistCache({ [catalog.playlistId]: catalog.tracks });
       setPlaybackPlaylistId(catalog.playlistId);
       setVisiblePlaylistId(catalog.playlistId);
+      setLyricState({ trackId: "", lines: EMPTY_LYRICS });
       patch({ musicIsOk: true, playerStatus: autoplay ? "loading" : "ready", playerPlayIntent: autoplay });
     }).catch((reason: unknown) => {
       if (!alive) return;
+      setPlaylists([]);
+      setPlaylistCache({});
+      setPlaybackPlaylistId("");
+      setVisiblePlaylistId("");
       patch({ playerError: reason instanceof Error ? reason.message : "播放器加载失败", playerStatus: "error", playerPlayIntent: false, musicIsOk: false });
       const retryable = !(reason instanceof ApiClientError) || reason.status >= 500;
       if (retryable && navigator.onLine) retryTimer = window.setTimeout(() => setReloadToken((value) => value + 1), 30000);
@@ -410,6 +453,8 @@ export default function Music() {
     return () => {
       alive = false;
       if (retryTimer !== null) window.clearTimeout(retryTimer);
+      activeRequests.forEach((controller) => controller.abort());
+      activeRequests.clear();
     };
   }, [autoplay, musicConfig.id, musicConfig.server, musicConfig.type, musicRevision, patch, persistPlayerPreferences, reloadToken]);
 
@@ -427,21 +472,24 @@ export default function Music() {
   const prepareTrackSource = useCallback(async (track: PlaylistItem) => {
     if (sourceRequests.current.has(track.id)) return;
     const generation = sourceGeneration.current;
-    const request = ++sourceRequestSerial.current;
-    sourceRequests.current.set(track.id, request);
+    const controller = new AbortController();
+    sourceRequests.current.set(track.id, controller);
     try {
       let source: PlaybackSource = { url: track.url, source: "original" };
-      if (musicConfig.server === "netease" && /^\d{1,20}$/.test(track.id)) {
+      if (musicConfig.server === "netease" && /^\d{1,20}$/.test(track.id) && track.resolveToken) {
         try {
-          source = { url: await resolveNeteasePlaybackUrl(track.id), source: "chksz" };
+          source = {
+            url: await resolveNeteasePlaybackUrl(track.id, track.resolveToken, controller.signal),
+            source: "chksz",
+          };
         } catch {
           // 解析服务不可用时使用歌单原始地址。
         }
       }
-      if (sourceGeneration.current !== generation) return;
+      if (sourceGeneration.current !== generation || controller.signal.aborted) return;
       setSources((currentSources) => ({ ...currentSources, [track.id]: source }));
     } finally {
-      if (sourceRequests.current.get(track.id) === request) sourceRequests.current.delete(track.id);
+      if (sourceRequests.current.get(track.id) === controller) sourceRequests.current.delete(track.id);
     }
   }, [musicConfig.server]);
 
@@ -462,50 +510,43 @@ export default function Music() {
     const controller = new AbortController();
     if (!current) {
       lyricsTrackId.current = null;
-      setLyrics([]);
       return () => controller.abort();
     }
     if (lyricsTrackId.current !== current.id) {
       lyricsTrackId.current = null;
-      setLyrics([]);
     }
     if ((!actuallyPlaying && !fullscreen) || lyricsTrackId.current === current.id) return () => controller.abort();
+    const trackId = current.id;
     const source = current.lrc.trim();
     const resolve = async () => {
-      if (musicConfig.server === "netease" && /^\d{1,20}$/.test(current.id)) {
+      if (musicConfig.server === "netease" && /^\d{1,20}$/.test(trackId)) {
         try {
-          const timedLyrics = await resolveNeteaseLyrics(current.id, controller.signal);
+          const timedLyrics = await resolveNeteaseLyrics(trackId, controller.signal);
           const wordSynced = parseYrc(timedLyrics.yrc);
           if (wordSynced.length) return wordSynced;
           const standard = parseLrc(timedLyrics.lrc);
           if (standard.length) return standard;
         } catch {
-          if (controller.signal.aborted) return [];
+          if (controller.signal.aborted) return EMPTY_LYRICS;
         }
       }
-      if (!source) return [];
+      if (!source) return EMPTY_LYRICS;
       const text = source.includes("[") ? source : await fetch(source, { signal: controller.signal }).then((response) => response.ok ? response.text() : "");
       return parseLrc(text);
     };
     void resolve().then((nextLyrics) => {
       if (!controller.signal.aborted) {
-        lyricsTrackId.current = current.id;
-        setLyrics(nextLyrics);
+        lyricsTrackId.current = trackId;
+        setLyricState({ trackId, lines: nextLyrics });
       }
     }).catch(() => {
       if (!controller.signal.aborted) {
-        lyricsTrackId.current = current.id;
-        setLyrics([]);
+        lyricsTrackId.current = trackId;
+        setLyricState({ trackId, lines: EMPTY_LYRICS });
       }
     });
     return () => controller.abort();
   }, [actuallyPlaying, current, fullscreen, musicConfig.server]);
-
-  useEffect(() => {
-    const line = activeLyric >= 0 ? lyrics[activeLyric]?.text : undefined;
-    const fallback = `${current?.name || "未知歌曲"} · ${current?.artist || "未知歌手"}`;
-    patch({ playerLyric: usableLyric(line) ? line!.replace(/&nbsp;/g, " ") : fallback });
-  }, [activeLyric, current?.artist, current?.name, lyrics, patch]);
 
   const play = useCallback(async () => {
     const media = audio.current;
@@ -530,16 +571,19 @@ export default function Music() {
       setStatus(state.playerHasStarted ? "paused" : "ready");
     }
   }, [current, patch, playbackUrl, prepareTrackSource, ready, setStatus]);
+
   const pause = useCallback(() => {
     playAttempt.current += 1;
     audio.current?.pause();
     const state = useMainStore.getState();
     setStatus(state.playerHasStarted ? "paused" : "ready");
   }, [setStatus]);
+
   const toggle = useCallback(() => {
     if (useMainStore.getState().playerPlayIntent) pause();
     else void play();
   }, [pause, play]);
+
   const showPlaylist = useCallback((playlistId: string) => {
     if (!playlists.some((item) => item.id === playlistId)) return;
     const request = ++playlistRequest.current;
@@ -563,6 +607,7 @@ export default function Music() {
       setPlaylistError(reason instanceof Error ? reason.message : "歌单加载失败");
     });
   }, [musicRevision, persistPlayerPreferences, playlistCache, playlists]);
+
   const pickNext = useCallback((direction: -1 | 1) => {
     if (!playlist.length) return 0;
     if (order === "shuffle" && playlist.length > 1) {
@@ -572,6 +617,7 @@ export default function Music() {
     }
     return (index + direction + playlist.length) % playlist.length;
   }, [index, order, playlist.length]);
+
   const select = useCallback((nextIndex: number, start = true) => {
     const nextTrack = playlist[nextIndex];
     if (!nextTrack) return;
@@ -585,12 +631,15 @@ export default function Music() {
     patch({ playerCurrentTime: 0, playerDuration: 0, playerStatus: "loading", playerPlayIntent: start, playerError: null });
     setIndex(nextIndex);
   }, [index, patch, play, playlist]);
+
   const change = useCallback((direction: -1 | 1) => select(pickNext(direction)), [pickNext, select]);
+
   const seek = useCallback((time: number) => {
     if (!audio.current || !Number.isFinite(time)) return;
     audio.current.currentTime = time;
     patch({ playerCurrentTime: time });
   }, [patch]);
+
   const previewVolume = useCallback((value: number) => {
     const next = Math.min(1, Math.max(0, value));
     pendingVolume.current = next;
@@ -604,11 +653,12 @@ export default function Music() {
       volumeFrame.current = null;
     });
   }, [muted]);
+
   const saveVolume = useCallback((value: number) => {
     const next = Math.min(1, Math.max(0, value));
     if (next > 0) previousVolume.current = next;
     setMuted(false);
-    setVolume(next);
+    setLocalVolume(next);
     if (audio.current) {
       audio.current.muted = false;
       audio.current.volume = next;
@@ -616,12 +666,13 @@ export default function Music() {
     patch({ musicVolume: next });
     persistPlayerPreferences({ musicVolume: next });
   }, [patch, persistPlayerPreferences]);
+
   const toggleMute = useCallback(() => {
-    if (muted || volume === 0) {
-      const restoredVolume = volume > 0 ? volume : previousVolume.current || .3;
+    if (muted || effectiveDisplayVolume === 0) {
+      const restoredVolume = effectiveDisplayVolume > 0 ? effectiveDisplayVolume : previousVolume.current || 0.3;
       setMuted(false);
-      if (volume === 0) {
-        setVolume(restoredVolume);
+      if (effectiveDisplayVolume === 0) {
+        setLocalVolume(restoredVolume);
         patch({ musicVolume: restoredVolume });
         persistPlayerPreferences({ musicVolume: restoredVolume });
       }
@@ -633,7 +684,8 @@ export default function Music() {
     }
     setMuted(true);
     if (audio.current) audio.current.muted = true;
-  }, [muted, patch, persistPlayerPreferences, volume]);
+  }, [effectiveDisplayVolume, muted, patch, persistPlayerPreferences]);
+
   const selectFromQueue = useCallback((nextIndex: number) => {
     const nextTrack = visiblePlaylist[nextIndex];
     if (!nextTrack) return;
@@ -646,6 +698,7 @@ export default function Music() {
     setPlaybackPlaylistId(visiblePlaylistId);
     setIndex(nextIndex);
   }, [index, patch, playbackPlaylistId, select, visiblePlaylist, visiblePlaylistId]);
+
   const openPlaylist = useCallback(() => patch({ musicBoxOpenState: true }), [patch]);
 
   const handleLoadStart = useCallback(() => {
@@ -653,28 +706,31 @@ export default function Music() {
     if (!media || !mediaUsesSource(media, playbackUrl) || !useMainStore.getState().playerPlayIntent) return;
     setStatus("loading");
   }, [playbackUrl, setStatus]);
+
   const handleCanPlay = useCallback(() => {
     const media = audio.current;
     if (!media || !mediaUsesSource(media, playbackUrl)) return;
     failedSources.current.delete(current ? `${current.id}:${currentSource?.source || "original"}` : "");
     if (useMainStore.getState().playerPlayIntent) {
       if (media.paused) void play();
-    }
-    else {
+    } else {
       const state = useMainStore.getState();
       setStatus(state.playerHasStarted ? "paused" : "ready");
     }
   }, [current, currentSource?.source, play, playbackUrl, setStatus]);
+
   const handlePlay = useCallback(() => {
     const media = audio.current;
     if (!media || !mediaUsesSource(media, playbackUrl)) return;
     patch({ playerPlayIntent: true });
   }, [patch, playbackUrl]);
+
   const handlePlaying = useCallback(() => {
     const media = audio.current;
     if (!media || !mediaUsesSource(media, playbackUrl)) return;
     setStatus("playing");
   }, [playbackUrl, setStatus]);
+
   const handlePause = useCallback(() => {
     const media = audio.current;
     if (media?.currentSrc && playbackUrl && !mediaUsesSource(media, playbackUrl)) return;
@@ -683,11 +739,13 @@ export default function Music() {
     playAttempt.current += 1;
     setStatus(state.playerHasStarted ? "paused" : "ready");
   }, [playbackUrl, setStatus]);
+
   const handleWaiting = useCallback(() => {
     const media = audio.current;
     if (!media || !mediaUsesSource(media, playbackUrl) || !useMainStore.getState().playerPlayIntent) return;
     setStatus("loading");
   }, [playbackUrl, setStatus]);
+
   const handlePlaybackError = useCallback(() => {
     const media = audio.current;
     if (!media || !mediaUsesSource(media, playbackUrl)) return;
@@ -709,24 +767,25 @@ export default function Music() {
       resumeWith(track.url, "original");
       return;
     }
-    if (selectedSource?.source === "original" && musicConfig.server === "netease" && /^\d{1,20}$/.test(track.id) && !failedSources.current.has(`${track.id}:chksz`)) {
-      const sourceRequest = ++sourceRequestSerial.current;
-      sourceRequests.current.set(track.id, sourceRequest);
+    if (selectedSource?.source === "original" && musicConfig.server === "netease" && /^\d{1,20}$/.test(track.id) && track.resolveToken && !failedSources.current.has(`${track.id}:chksz`)) {
+      const controller = new AbortController();
+      sourceRequests.current.set(track.id, controller);
       const recoveryAttempt = ++playAttempt.current;
       patch({ playerError: null, playerStatus: "loading" });
-      void resolveNeteasePlaybackUrl(track.id).then((url) => {
-        if (playAttempt.current === recoveryAttempt) resumeWith(url, "chksz");
+      void resolveNeteasePlaybackUrl(track.id, track.resolveToken, controller.signal).then((url) => {
+        if (playAttempt.current === recoveryAttempt && !controller.signal.aborted) resumeWith(url, "chksz");
       }).catch(() => {
-        if (playAttempt.current !== recoveryAttempt) return;
+        if (playAttempt.current !== recoveryAttempt || controller.signal.aborted) return;
         failedSources.current.add(`${track.id}:chksz`);
         fail();
       }).finally(() => {
-        if (sourceRequests.current.get(track.id) === sourceRequest) sourceRequests.current.delete(track.id);
+        if (sourceRequests.current.get(track.id) === controller) sourceRequests.current.delete(track.id);
       });
       return;
     }
     fail();
   }, [currentSource, index, musicConfig.server, patch, playbackUrl, playlist, sources]);
+
   const handleEnded = useCallback(() => {
     const media = audio.current;
     if (!media || !mediaUsesSource(media, playbackUrl)) return;
@@ -740,11 +799,11 @@ export default function Music() {
 
   useEffect(() => {
     if (!audio.current) return;
-    pendingVolume.current = volume;
-    if (volume > 0) previousVolume.current = volume;
-    audio.current.volume = volume;
+    pendingVolume.current = effectiveDisplayVolume;
+    if (effectiveDisplayVolume > 0) previousVolume.current = effectiveDisplayVolume;
+    audio.current.volume = effectiveDisplayVolume;
     audio.current.muted = muted;
-  }, [muted, volume]);
+  }, [effectiveDisplayVolume, muted]);
 
   useEffect(() => () => {
     if (volumeFrame.current !== null) cancelAnimationFrame(volumeFrame.current);
@@ -753,10 +812,26 @@ export default function Music() {
   useEffect(() => {
     const media = navigator.mediaSession;
     if (!media) return;
-    const handlers: Partial<Record<MediaSessionAction, MediaSessionActionHandler>> = { play, pause, nexttrack: () => change(1), previoustrack: () => change(-1), seekbackward: (details) => seek(Math.max(0, currentTime - (details.seekOffset || 5))), seekforward: (details) => seek(Math.min(duration || Infinity, currentTime + (details.seekOffset || 5))) };
+    const handlers: Partial<Record<MediaSessionAction, MediaSessionActionHandler>> = {
+      play,
+      pause,
+      nexttrack: () => change(1),
+      previoustrack: () => change(-1),
+      seekbackward: (details) => {
+        const currentTime = audio.current?.currentTime ?? useMainStore.getState().playerCurrentTime;
+        seek(Math.max(0, currentTime - (details.seekOffset || 5)));
+      },
+      seekforward: (details) => {
+        const currentTime = audio.current?.currentTime ?? useMainStore.getState().playerCurrentTime;
+        const duration = (audio.current && Number.isFinite(audio.current.duration) && audio.current.duration > 0)
+          ? audio.current.duration
+          : useMainStore.getState().playerDuration || Infinity;
+        seek(Math.min(duration, currentTime + (details.seekOffset || 5)));
+      },
+    };
     for (const [action, handler] of Object.entries(handlers)) { try { media.setActionHandler(action as MediaSessionAction, handler || null); } catch { /* 浏览器不支持该动作。 */ } }
     return () => { for (const action of Object.keys(handlers)) { try { media.setActionHandler(action as MediaSessionAction, null); } catch { /* 无需处理。 */ } } };
-  }, [change, currentTime, duration, pause, play, seek]);
+  }, [change, pause, play, seek]);
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
@@ -769,14 +844,14 @@ export default function Music() {
       if (!ready || !shortcuts || target?.closest("input, textarea, select, button, a, [contenteditable='true'], [role='textbox'], [role='slider']")) return;
       if (event.code === "Space" && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); toggle(); return; }
       if (!event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.code === "ArrowUp") { event.preventDefault(); saveVolume(Number(Math.min(1, volume + .05).toFixed(2))); }
-      else if (event.code === "ArrowDown") { event.preventDefault(); saveVolume(Number(Math.max(0, volume - .05).toFixed(2))); }
+      if (event.code === "ArrowUp") { event.preventDefault(); saveVolume(Number(Math.min(1, effectiveDisplayVolume + 0.05).toFixed(2))); }
+      else if (event.code === "ArrowDown") { event.preventDefault(); saveVolume(Number(Math.max(0, effectiveDisplayVolume - 0.05).toFixed(2))); }
       else if (event.code === "ArrowLeft" && !event.repeat) { event.preventDefault(); change(-1); }
       else if (event.code === "ArrowRight" && !event.repeat) { event.preventDefault(); change(1); }
     };
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
-  }, [change, fullscreen, patch, queueOpen, ready, saveVolume, shortcuts, toggle, volume]);
+  }, [change, effectiveDisplayVolume, fullscreen, patch, queueOpen, ready, saveVolume, shortcuts, toggle]);
 
   const handleTimeUpdate = useCallback(() => {
     const media = audio.current;
@@ -797,7 +872,7 @@ export default function Music() {
     }
   }, [patch, playbackUrl]);
 
-  const volumeIcon = effectiveVolume === 0 ? <VolumeMute theme="filled" size="23" fill="currentColor" /> : effectiveVolume < .7 ? <VolumeSmall theme="filled" size="23" fill="currentColor" /> : <VolumeNotice theme="filled" size="23" fill="currentColor" />;
+  const volumeIcon = resolvedEffectiveVolume === 0 ? <VolumeMute theme="filled" size="23" fill="currentColor" /> : resolvedEffectiveVolume < 0.7 ? <VolumeSmall theme="filled" size="23" fill="currentColor" /> : <VolumeNotice theme="filled" size="23" fill="currentColor" />;
   const cycleMode = () => {
     const next = modes[(modes.findIndex((mode) => mode.value === order) + 1) % modes.length]!.value;
     patch({ playerOrder: next });
@@ -809,7 +884,7 @@ export default function Music() {
     <aside className="queue-panel" role="dialog" aria-modal="true" aria-label="播放列表" onClick={(event) => event.stopPropagation()}>
       <header><h2>播放列表</h2><button type="button" aria-label="关闭播放列表" onClick={() => patch({ musicBoxOpenState: false })}><Close theme="outline" size="24" fill="currentColor" /></button></header>
       <div className="queue-content"><section className="queue-section">
-        <div ref={queuePlaylistPicker} className="queue-playlist-picker">{visiblePlaylistSummary?.cover ? <img src={visiblePlaylistSummary.cover} referrerPolicy="no-referrer" alt="" /> : <span className="queue-playlist-cover"><MusicOne theme="outline" size="20" /></span>}<div className="queue-playlist-field"><span>当前歌单</span><ThemedSelect className="queue-playlist-select" value={visiblePlaylistId} ariaLabel="切换歌单" searchable searchPlaceholder="搜索歌单名称或 ID" menuAnchorRef={queuePlaylistPicker} options={playlists.map((item) => ({ value: item.id, label: item.name, imageUrl: item.cover, description: `${item.trackCount} 首 · ID ${item.id}` }))} onChange={showPlaylist} /></div><span className="queue-count">{visiblePlaylist.length || visiblePlaylistSummary?.trackCount || 0} 首</span></div>
+        <div ref={queuePlaylistPicker} className="queue-playlist-picker">{visiblePlaylistSummary?.cover ? <img src={visiblePlaylistSummary.cover} referrerPolicy="no-referrer" loading="lazy" decoding="async" alt="" /> : <span className="queue-playlist-cover"><MusicOne theme="outline" size="20" /></span>}<div className="queue-playlist-field"><span>当前歌单</span><ThemedSelect className="queue-playlist-select" value={visiblePlaylistId} ariaLabel="切换歌单" searchable searchPlaceholder="搜索歌单名称或 ID" menuAnchorRef={queuePlaylistPicker} options={playlists.map((item) => ({ value: item.id, label: item.name, imageUrl: item.cover, description: `${item.trackCount} 首 · ID ${item.id}` }))} onChange={showPlaylist} /></div><span className="queue-count">{visiblePlaylist.length || visiblePlaylistSummary?.trackCount || 0} 首</span></div>
         {loadingPlaylistId === visiblePlaylistId ? <p className="empty-queue">正在加载“{visiblePlaylistSummary?.name || "歌单"}”…</p> : playlistError ? <p className="empty-queue is-error">{playlistError}</p> : visiblePlaylist.length ? <div className="queue-tracks">{visiblePlaylist.map((track, trackIndex) => {
           const isCurrent = visiblePlaylistId === playbackPlaylistId && trackIndex === index;
           return <button key={`${trackIndex}-${track.id}`} type="button" className={`queue-track${isCurrent ? " is-current" : ""}`} aria-current={isCurrent ? "true" : undefined} aria-label={isCurrent ? playing ? `暂停 ${track.name}` : `播放 ${track.name}` : `播放 ${track.name}`} onClick={isCurrent ? toggle : () => selectFromQueue(trackIndex)}><QueueTrackCover track={track} playing={isCurrent && playing} /><span className="queue-track-info"><strong>{track.name}</strong><small>{track.artist || "未知歌手"}</small></span>{isCurrent && playing && <span className="playing-bars" aria-label="正在播放"><i /><i /><i /></span>}</button>;
@@ -818,7 +893,18 @@ export default function Music() {
     </aside>
   </div> : null;
 
-  const full = fullscreen ? <section className="fullscreen-player" role="dialog" aria-modal="true" aria-label="全屏音乐播放器"><div className="fullscreen-background" style={backgroundStyle} aria-hidden="true" /><button type="button" className="exit-fullscreen" aria-label="退出全屏播放器" onClick={() => patch({ playerFullscreen: false })}><OffScreen theme="outline" size="26" fill="currentColor" /></button><div className="fullscreen-content"><header className="fullscreen-header"><h1>{displayName}</h1><p><span>歌手：{current?.artist || "未知歌手"}</span><span>来源：{musicServerLabels[musicConfig.server]}</span></p></header><div className="fullscreen-main"><div className="cover-area">{current?.cover ? <img src={current.cover} alt={`${displayName}封面`} /> : <div className="cover-placeholder"><MusicOne theme="outline" size="72" fill="currentColor" /></div>}</div><KaraokeLyrics lyrics={lyrics} audio={audio} artist={current?.artist} /></div></div><footer className="fullscreen-controls"><button type="button" aria-label="上一首" disabled={!ready} onClick={() => change(-1)}><GoStart theme="filled" size="25" fill="currentColor" /></button><button type="button" className="fullscreen-play" aria-label={playing ? "暂停" : "播放"} disabled={!ready} onClick={toggle}><PlaybackToggleIcon playing={playing} size={28} /></button><button type="button" aria-label="下一首" disabled={!ready} onClick={() => change(1)}><GoEnd theme="filled" size="25" fill="currentColor" /></button><PlayerSeekBar className="fullscreen-seek" currentTime={currentTime} duration={duration} showTime onSeek={seek} /><div className="volume-control fullscreen-volume"><button type="button" aria-label={effectiveVolume === 0 ? "恢复音量" : "静音"} onClick={toggleMute}>{volumeIcon}</button><div className="volume-popover"><VolumeSlider value={volume} onPreview={previewVolume} onCommit={saveVolume} /></div></div><button type="button" aria-label={`播放模式：${currentMode.label}`} title={`播放模式：${currentMode.label}`} onClick={cycleMode}><ModeIcon theme="outline" size="23" fill="currentColor" /></button><button type="button" aria-label="打开播放列表" onClick={openPlaylist}><MusicList theme="outline" size="24" fill="currentColor" /></button></footer></section> : null;
+  const full = fullscreen ? <section className="fullscreen-player" role="dialog" aria-modal="true" aria-label="全屏音乐播放器"><div className="fullscreen-background" style={backgroundStyle} aria-hidden="true" /><button type="button" className="exit-fullscreen" aria-label="退出全屏播放器" onClick={() => patch({ playerFullscreen: false })}><OffScreen theme="outline" size="26" fill="currentColor" /></button><div className="fullscreen-content"><header className="fullscreen-header"><h1>{displayName}</h1><p><span>歌手：{current?.artist || "未知歌手"}</span><span>来源：{musicServerLabels[musicConfig.server]}</span></p></header><div className="fullscreen-main"><div className="cover-area">{current?.cover ? <img src={current.cover} alt={`${displayName}封面`} loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <div className="cover-placeholder"><MusicOne theme="outline" size="72" fill="currentColor" /></div>}</div><KaraokeLyrics lyrics={lyrics} audio={audio} artist={current?.artist} /></div></div><footer className="fullscreen-controls"><button type="button" aria-label="上一首" disabled={!ready} onClick={() => change(-1)}><GoStart theme="filled" size="25" fill="currentColor" /></button><button type="button" className="fullscreen-play" aria-label={playing ? "暂停" : "播放"} disabled={!ready} onClick={toggle}><PlaybackToggleIcon playing={playing} size={28} /></button><button type="button" aria-label="下一首" disabled={!ready} onClick={() => change(1)}><GoEnd theme="filled" size="25" fill="currentColor" /></button><ConnectedPlayerSeekBar className="fullscreen-seek" showTime onSeek={seek} /><div className="volume-control fullscreen-volume"><button type="button" aria-label={resolvedEffectiveVolume === 0 ? "恢复音量" : "静音"} onClick={toggleMute}>{volumeIcon}</button><div className="volume-popover"><VolumeSlider value={effectiveDisplayVolume} onPreview={previewVolume} onCommit={saveVolume} /></div></div><button type="button" aria-label={`播放模式：${currentMode.label}`} title={`播放模式：${currentMode.label}`} onClick={cycleMode}><ModeIcon theme="outline" size="23" fill="currentColor" /></button><button type="button" aria-label="打开播放列表" onClick={openPlaylist}><MusicList theme="outline" size="24" fill="currentColor" /></button></footer></section> : null;
 
-  return <><section className="music" aria-label="音乐播放器"><audio ref={audio} data-music-engine src={playbackUrl} preload="metadata" onLoadStart={handleLoadStart} onLoadedMetadata={handleDurationChange} onCanPlay={handleCanPlay} onTimeUpdate={handleTimeUpdate} onDurationChange={handleDurationChange} onPlay={handlePlay} onPlaying={handlePlaying} onPause={handlePause} onWaiting={handleWaiting} onEnded={handleEnded} onError={handlePlaybackError} /><button type="button" className={`footer-player-button${footerShow ? " is-active" : ""}`} aria-pressed={footerShow} aria-label={footerShow ? "隐藏底栏歌词和进度" : "显示底栏歌词和进度"} onClick={() => patch({ footerPlayerShow: !footerShow })}><TextMessage theme="outline" size="20" strokeWidth={4} fill="currentColor" /></button><button type="button" className="fullscreen-button" aria-label="打开全屏播放器" onClick={() => patch({ playerFullscreen: true })}><FullScreen theme="filled" size="20" strokeWidth={5} fill="currentColor" /></button>{current ? <CompactPlayerSurface onOpen={openPlaylist} onToggle={toggle} onChange={change} onSeek={seek} onToggleMute={toggleMute} onPreviewVolume={previewVolume} onSaveVolume={saveVolume} displayName={displayName} artist={current.artist} currentTime={currentTime} duration={duration} volume={volume} effectiveVolume={effectiveVolume} volumeIcon={volumeIcon} playing={playing} ready={ready} hideProgress={footerActive} /> : <div className="player-loading" aria-live="polite">{error || "播放器加载中…"}</div>}</section>{typeof document !== "undefined" && createPortal(<>{full}{queue}</>, document.body)}</>;
+  return <>
+    <FooterLyricSync lyrics={lyrics} trackName={current?.name} trackArtist={current?.artist} />
+    <section className="music" aria-label="音乐播放器">
+      <audio ref={audio} data-music-engine src={playbackUrl} preload="metadata" onLoadStart={handleLoadStart} onLoadedMetadata={handleDurationChange} onCanPlay={handleCanPlay} onTimeUpdate={handleTimeUpdate} onDurationChange={handleDurationChange} onPlay={handlePlay} onPlaying={handlePlaying} onPause={handlePause} onWaiting={handleWaiting} onEnded={handleEnded} onError={handlePlaybackError} />
+      <button type="button" className={`footer-player-button${footerShow ? " is-active" : ""}`} aria-pressed={footerShow} aria-label={footerShow ? "隐藏底栏歌词和进度" : "显示底栏歌词和进度"} onClick={() => patch({ footerPlayerShow: !footerShow })}><TextMessage theme="outline" size="20" strokeWidth={4} fill="currentColor" /></button>
+      <button type="button" className="fullscreen-button" aria-label="打开全屏播放器" onClick={() => patch({ playerFullscreen: true })}><FullScreen theme="filled" size="20" strokeWidth={5} fill="currentColor" /></button>
+      {current ? <CompactPlayerSurface onOpen={openPlaylist} onToggle={toggle} onChange={change} onSeek={seek} onToggleMute={toggleMute} onPreviewVolume={previewVolume} onSaveVolume={saveVolume} displayName={displayName} artist={current.artist} volume={effectiveDisplayVolume} effectiveVolume={resolvedEffectiveVolume} volumeIcon={volumeIcon} playing={playing} ready={ready} hideProgress={footerActive} /> : <div className="player-loading" aria-live="polite">{error || "播放器加载中…"}</div>}
+    </section>
+    {typeof document !== "undefined" && createPortal(<>{full}{queue}</>, document.body)}
+  </>;
 }
+
+export default memo(Music);

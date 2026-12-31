@@ -1,5 +1,6 @@
 import { apiResponse, ApiError, errorResponse, getRequestId, requireSameOrigin } from "../../lib/api";
-import { requireOwnerSession, writeAuditLog } from "../../lib/auth";
+import { prepareAuditLog, requireOwnerSession } from "../../lib/auth";
+import { isAvifImage } from "../../lib/siteIcon";
 import type { PagesContext } from "../../lib/types";
 
 interface AssetRow {
@@ -20,6 +21,7 @@ interface ImageFormat {
 }
 
 const MAX_ASSET_SIZE = 50 * 1024 * 1024;
+const MAX_MULTIPART_OVERHEAD = 1024 * 1024;
 const decoder = new TextDecoder();
 const hasBytes = (bytes: Uint8Array, expected: readonly number[]) => bytes.length >= expected.length && expected.every((value, index) => bytes[index] === value);
 
@@ -29,15 +31,22 @@ const detectImageFormat = (bytes: Uint8Array): ImageFormat | null => {
   if (bytes.length >= 12 && decoder.decode(bytes.slice(0, 4)) === "RIFF" && decoder.decode(bytes.slice(8, 12)) === "WEBP") {
     return { mimeType: "image/webp", extension: "webp" };
   }
-  if (bytes.length >= 16 && decoder.decode(bytes.slice(4, 8)) === "ftyp") {
-    const brands = decoder.decode(bytes.slice(8));
-    if (brands.includes("avif") || brands.includes("avis")) return { mimeType: "image/avif", extension: "avif" };
-  }
+  if (isAvifImage(bytes)) return { mimeType: "image/avif", extension: "avif" };
   return null;
 };
 
+const sanitizeFileName = (fileName: string) => {
+  let result = "";
+  for (const char of fileName.trim()) {
+    const code = char.charCodeAt(0);
+    if (char === "/" || char === "\\" || code <= 0x1f || code === 0x7f) result += "_";
+    else result += char;
+  }
+  return result;
+};
+
 const normalizedFileName = (fileName: string, extension: ImageFormat["extension"]) => {
-  const cleaned = fileName.trim().replace(/[\\/\u0000-\u001f\u007f]/g, "_");
+  const cleaned = sanitizeFileName(fileName);
   const base = cleaned.replace(/\.[^.]+$/, "").trim() || "wallpaper";
   const suffix = `.${extension}`;
   return `${base.slice(0, 200 - suffix.length)}${suffix}`;
@@ -58,7 +67,7 @@ const assetResponse = (row: AssetRow) => ({
 export const onRequestGet = async (context: PagesContext) => {
   const requestId = getRequestId(context.request);
   try {
-    await requireOwnerSession(context.request, context.env);
+    await requireOwnerSession(context.request, context.env, context.waitUntil);
     const result = await context.env.DB.prepare(`
       SELECT id, object_key, kind, variant, original_name, mime_type, size_bytes, checksum, created_at
       FROM assets
@@ -75,7 +84,15 @@ export const onRequestPost = async (context: PagesContext) => {
   const requestId = getRequestId(context.request);
   try {
     requireSameOrigin(context.request);
-    const session = await requireOwnerSession(context.request, context.env);
+    const session = await requireOwnerSession(context.request, context.env, context.waitUntil);
+    const contentType = context.request.headers.get("content-type")?.toLowerCase() || "";
+    if (!contentType.includes("multipart/form-data")) {
+      throw new ApiError(415, "CONTENT_TYPE_REQUIRED", "上传壁纸必须使用表单数据");
+    }
+    const declaredLength = Number(context.request.headers.get("content-length") || 0);
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_ASSET_SIZE + MAX_MULTIPART_OVERHEAD) {
+      throw new ApiError(413, "INVALID_ASSET_SIZE", "壁纸文件大小应在 1 字节到 50MB 之间");
+    }
     const form = await context.request.formData();
     const file = form.get("file");
     const variant = form.get("variant");
@@ -98,12 +115,20 @@ export const onRequestPost = async (context: PagesContext) => {
     const checksum = stored.etag;
     const now = new Date().toISOString();
     try {
-      await context.env.DB.prepare(`
-        INSERT INTO assets (
-          id, object_key, kind, variant, original_name, mime_type,
-          size_bytes, checksum, created_at, created_by_device
-        ) VALUES (?, ?, 'wallpaper', ?, ?, ?, ?, ?, ?, ?)
-      `).bind(id, objectKey, variant, originalName, format.mimeType, file.size, checksum, now, session.deviceId).run();
+      await context.env.DB.batch([
+        context.env.DB.prepare(`
+          INSERT INTO assets (
+            id, object_key, kind, variant, original_name, mime_type,
+            size_bytes, checksum, created_at, created_by_device
+          ) VALUES (?, ?, 'wallpaper', ?, ?, ?, ?, ?, ?, ?)
+        `).bind(id, objectKey, variant, originalName, format.mimeType, file.size, checksum, now, session.deviceId),
+        prepareAuditLog(context.env, session, "asset.create", id, {
+          variant,
+          sizeBytes: file.size,
+          mimeType: format.mimeType,
+          checksum,
+        }, now),
+      ]);
     } catch (error) {
       await context.env.ASSET_BUCKET.delete(objectKey);
       throw error;
@@ -113,7 +138,6 @@ export const onRequestPost = async (context: PagesContext) => {
       original_name: originalName, mime_type: format.mimeType,
       size_bytes: file.size, checksum, created_at: now,
     };
-    await writeAuditLog(context.env, session, "asset.create", id, { variant, sizeBytes: file.size, mimeType: format.mimeType, checksum });
     return apiResponse({ asset: assetResponse(row) }, requestId, { status: 201 });
   } catch (error) {
     return errorResponse(error, requestId);

@@ -6,14 +6,15 @@ import {
   parseJsonBody,
   requireSameOrigin,
 } from "../../../lib/api";
-import { requireOwnerSession, writeAuditLog } from "../../../lib/auth";
+import { prepareAuditLog, requireOwnerSession } from "../../../lib/auth";
 import { deleteCachedResponse } from "../../../lib/cache";
 import {
-  hitokotoCacheUrl,
+  assetCacheUrl,
   isContentSectionKey,
-  musicCacheUrl,
   normalizeContentSection,
   siteConfigCacheUrl,
+  UUID_PATTERN,
+  versionCacheUrl,
 } from "../../../lib/siteContent";
 import type { PagesContext } from "../../../lib/types";
 
@@ -33,8 +34,6 @@ interface SiteIconRow {
   object_key: string;
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
 const routeSection = (context: PagesContext) => {
   const value = context.params?.section;
   return Array.isArray(value) ? value[0] : value;
@@ -45,11 +44,16 @@ const changes = (result: { meta?: Record<string, unknown> }) => {
   return Number.isFinite(value) ? value : 0;
 };
 
+const isConstraintError = (error: unknown) => {
+  const message = error instanceof Error ? error.message : String(error);
+  return /UNIQUE|PRIMARY KEY|CONSTRAINT/i.test(message);
+};
+
 export const onRequestPut = async (context: PagesContext) => {
   const requestId = getRequestId(context.request);
   try {
     requireSameOrigin(context.request);
-    const session = await requireOwnerSession(context.request, context.env);
+    const session = await requireOwnerSession(context.request, context.env, context.waitUntil);
     const section = routeSection(context)?.trim() || "";
     if (!isContentSectionKey(section)) {
       throw new ApiError(404, "CONTENT_SECTION_NOT_FOUND", "配置分区不存在");
@@ -60,15 +64,21 @@ export const onRequestPut = async (context: PagesContext) => {
     if (!UUID_PATTERN.test(mutationId)) {
       throw new ApiError(400, "INVALID_MUTATION_ID", "保存操作标识无效");
     }
-    const applied = await context.env.DB.prepare(
-      "SELECT section_key, response_json FROM admin_mutations WHERE mutation_id = ?",
-    ).bind(mutationId).first<MutationRow>();
-    if (applied) {
+
+    const lookupAppliedMutation = async () => {
+      const applied = await context.env.DB.prepare(
+        "SELECT section_key, response_json FROM admin_mutations WHERE mutation_id = ?",
+      ).bind(mutationId).first<MutationRow>();
+      if (!applied) return null;
       if (applied.section_key !== section) {
         throw new ApiError(409, "MUTATION_SECTION_CONFLICT", "保存操作标识已用于其它配置分区");
       }
       return apiResponse(JSON.parse(applied.response_json), requestId);
-    }
+    };
+
+    const existingMutation = await lookupAppliedMutation();
+    if (existingMutation) return existingMutation;
+
     if (!Number.isInteger(body.baseRevision) || (body.baseRevision as number) < 0) {
       throw new ApiError(400, "INVALID_CONTENT_REVISION", "配置版本无效");
     }
@@ -76,6 +86,7 @@ export const onRequestPut = async (context: PagesContext) => {
     const baseRevision = body.baseRevision as number;
     const retainedSiteIconIds = new Set<string>();
     const previousSiteIconIds = new Set<string>();
+
     if (section === "wallpaper") {
       const wallpaper = content as { desktopAssetId: string | null; mobileAssetId: string | null };
       const assets = [
@@ -90,15 +101,20 @@ export const onRequestPut = async (context: PagesContext) => {
         if (!asset) throw new ApiError(400, "INVALID_WALLPAPER_ASSET", `${variant === "desktop" ? "桌面端" : "移动端"}壁纸资源不存在`);
       }));
     }
+
     if (section === "siteLinks") {
       const links = content as Array<{ iconMode: "text" | "icon" | "asset"; iconValue: string }>;
       links.filter((link) => link.iconMode === "asset").forEach((link) => retainedSiteIconIds.add(link.iconValue));
-      await Promise.all([...retainedSiteIconIds].map(async (id) => {
-        const asset = await context.env.DB.prepare(
-          "SELECT id FROM assets WHERE id = ? AND kind = 'site_icon'",
-        ).bind(id).first<{ id: string }>();
-        if (!asset) throw new ApiError(400, "INVALID_SITE_ICON_ASSET", "网站图标资源不存在");
-      }));
+      const idsToCheck = [...retainedSiteIconIds];
+      if (idsToCheck.length > 0) {
+        const placeholders = idsToCheck.map(() => "?").join(", ");
+        const found = await context.env.DB.prepare(
+          `SELECT id FROM assets WHERE kind = 'site_icon' AND id IN (${placeholders})`,
+        ).bind(...idsToCheck).all<{ id: string }>();
+        if ((found.results || []).length !== idsToCheck.length) {
+          throw new ApiError(400, "INVALID_SITE_ICON_ASSET", "网站图标资源不存在");
+        }
+      }
       if (baseRevision > 0) {
         const current = await context.env.DB.prepare(
           "SELECT content_json FROM content_sections WHERE section_key = 'siteLinks' AND revision = ?",
@@ -118,6 +134,7 @@ export const onRequestPut = async (context: PagesContext) => {
         }
       }
     }
+
     const now = new Date().toISOString();
     const revision = baseRevision + 1;
     const response = { section, content, revision, updatedAt: now };
@@ -135,9 +152,15 @@ export const onRequestPut = async (context: PagesContext) => {
             INSERT INTO admin_mutations (mutation_id, device_id, section_key, response_json, created_at)
             VALUES (?, ?, ?, ?, ?)
           `).bind(mutationId, session.deviceId, section, JSON.stringify(response), now),
+          prepareAuditLog(context.env, session, "content.update", section, { revision }, now),
         ]);
-      } catch {
-        throw new ApiError(409, "CONTENT_CONFLICT", "配置已被其它页面修改，请重新加载");
+      } catch (error) {
+        const concurrentReplay = await lookupAppliedMutation();
+        if (concurrentReplay) return concurrentReplay;
+        if (isConstraintError(error)) {
+          throw new ApiError(409, "CONTENT_CONFLICT", "配置已被其它页面修改，请重新加载");
+        }
+        throw error;
       }
     } else {
       [result] = await context.env.DB.batch([
@@ -160,34 +183,65 @@ export const onRequestPut = async (context: PagesContext) => {
           mutationId, session.deviceId, section, JSON.stringify(response), now,
           section, revision, now, session.deviceId,
         ),
+        context.env.DB.prepare(`
+          INSERT INTO audit_logs (action, target, detail_json, device_id, created_at)
+          SELECT 'content.update', ?, ?, ?, ?
+          WHERE EXISTS (
+            SELECT 1 FROM content_sections
+            WHERE section_key = ? AND revision = ? AND updated_at = ? AND updated_by_device = ?
+          )
+        `).bind(
+          section, JSON.stringify({ revision }), session.deviceId, now,
+          section, revision, now, session.deviceId,
+        ),
       ]);
     }
+
     if (!result || changes(result) !== 1) {
+      const concurrentReplay = await lookupAppliedMutation();
+      if (concurrentReplay) return concurrentReplay;
       throw new ApiError(409, "CONTENT_CONFLICT", "配置已被其它页面修改，请重新加载");
     }
 
-    await writeAuditLog(context.env, session, "content.update", section, { revision });
     if (section === "siteLinks") {
       const removedIds = [...previousSiteIconIds].filter((id) => !retainedSiteIconIds.has(id));
-      const cleanup = Promise.allSettled(removedIds.map(async (id) => {
-        const asset = await context.env.DB.prepare(
-          "SELECT id, object_key FROM assets WHERE id = ? AND kind = 'site_icon'",
-        ).bind(id).first<SiteIconRow>();
-        if (!asset) return;
-        await context.env.ASSET_BUCKET.delete(asset.object_key);
-        await context.env.DB.prepare("DELETE FROM assets WHERE id = ? AND kind = 'site_icon'").bind(asset.id).run();
-        await deleteCachedResponse(new URL(`/api/assets/${asset.id}?kind=site-icon`, context.request.url).toString());
-      })).then((results) => {
-        results.forEach((result) => {
-          if (result.status === "rejected") console.error("清理未引用网站图标失败：", result.reason);
-        });
-      });
-      if (context.waitUntil) context.waitUntil(cleanup);
-      else await cleanup;
+      if (removedIds.length > 0) {
+        const cleanup = (async () => {
+          const placeholders = removedIds.map(() => "?").join(", ");
+          const rows = await context.env.DB.prepare(
+            `SELECT id, object_key FROM assets WHERE kind = 'site_icon' AND id IN (${placeholders})`,
+          ).bind(...removedIds).all<SiteIconRow>();
+          const results = await Promise.allSettled((rows.results || []).map(async (asset) => {
+            const deleted = await context.env.DB.prepare(`
+              DELETE FROM assets
+              WHERE id = ?
+                AND kind = 'site_icon'
+                AND NOT EXISTS (
+                  SELECT 1
+                  FROM content_sections, json_each(content_sections.content_json) AS item
+                  WHERE content_sections.section_key = 'siteLinks'
+                    AND json_extract(item.value, '$.iconMode') = 'asset'
+                    AND json_extract(item.value, '$.iconValue') = assets.id
+                )
+            `).bind(asset.id).run();
+            if (changes(deleted) !== 1) return;
+            await context.env.ASSET_BUCKET.delete(asset.object_key);
+            await Promise.all([
+              deleteCachedResponse(assetCacheUrl(context.request, asset.id, "site_icon", false)),
+              deleteCachedResponse(assetCacheUrl(context.request, asset.id, "site_icon", true)),
+            ]);
+          }));
+          results.forEach((item) => {
+            if (item.status === "rejected") console.error("清理未引用网站图标失败：", item.reason);
+          });
+        })();
+        if (context.waitUntil) context.waitUntil(cleanup);
+        else await cleanup;
+      }
     }
+
     const cacheDeletes = [deleteCachedResponse(siteConfigCacheUrl(context.request))];
-    if (section === "music") cacheDeletes.push(deleteCachedResponse(musicCacheUrl(context.request)));
-    if (section === "hitokoto") cacheDeletes.push(deleteCachedResponse(hitokotoCacheUrl(context.request)));
+    if (section === "profile") cacheDeletes.push(deleteCachedResponse(versionCacheUrl(context.request)));
     await Promise.all(cacheDeletes);
     return apiResponse(response, requestId);
   } catch (error) {

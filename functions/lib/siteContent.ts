@@ -75,6 +75,25 @@ const githubRepositoryUrl = (value: unknown) => {
   return `https://github.com/${segments[0]}/${repositoryName}`;
 };
 
+const isoDateOrEmpty = (value: unknown, name: string) => {
+  const normalized = text(value, name, 10, true);
+  if (!normalized) return "";
+  const match = normalized.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) throw new ApiError(400, "INVALID_CONTENT", `${name}格式应为 YYYY-MM-DD`);
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsed.getUTCFullYear() !== year
+    || parsed.getUTCMonth() !== month - 1
+    || parsed.getUTCDate() !== day
+  ) {
+    throw new ApiError(400, "INVALID_CONTENT", `${name}不是有效日期`);
+  }
+  return normalized;
+};
+
 const iconCode = (value: unknown, name = "图标代码") => {
   const normalized = text(value, name, 80, false).toLowerCase();
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*:[a-z0-9]+(?:-[a-z0-9]+)*$/.test(normalized)) {
@@ -99,9 +118,11 @@ const iconText = (value: unknown) => {
   return normalized;
 };
 
+export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 const assetId = (value: unknown, name: string) => {
   const normalized = text(value, name, 36, false);
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(normalized)) {
+  if (!UUID_PATTERN.test(normalized)) {
     throw new ApiError(400, "INVALID_CONTENT", `${name}格式无效`);
   }
   return normalized;
@@ -123,7 +144,7 @@ const profile = (value: unknown) => {
     siteLogo: assetUrl(value.siteLogo, "站点图标"),
     mainLogo: assetUrl(value.mainLogo, "主页图标"),
     appleLogo: assetUrl(value.appleLogo, "Apple 图标"),
-    startDate: text(value.startDate, "建站日期", 10),
+    startDate: isoDateOrEmpty(value.startDate, "建站日期"),
     icp: text(value.icp, "ICP 备案号", 80),
     mps: text(value.mps, "公安备案号", 80),
     repositoryUrl: githubRepositoryUrl(value.repositoryUrl),
@@ -214,8 +235,6 @@ const music = (value: unknown) => {
     playlistIds,
   };
 };
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const nullableAssetId = (value: unknown, name: string) => {
   if (value === null) return null;
@@ -310,7 +329,7 @@ const hitokoto = (value: unknown) => {
   };
 };
 
-const validators: Record<ContentSectionKey, (value: unknown) => unknown> = {
+const validators = {
   profile,
   siteLinks,
   socialLinks,
@@ -318,14 +337,50 @@ const validators: Record<ContentSectionKey, (value: unknown) => unknown> = {
   wallpaper,
   preferences,
   hitokoto,
+} as const;
+
+type ValidatedSectionMap = {
+  [Key in ContentSectionKey]: ReturnType<(typeof validators)[Key]>;
 };
 
 export const isContentSectionKey = (value: string): value is ContentSectionKey => {
   return (CONTENT_SECTION_KEYS as readonly string[]).includes(value);
 };
 
-export const normalizeContentSection = (section: ContentSectionKey, value: unknown) => {
-  return validators[section](value);
+export const normalizeContentSection = <Key extends ContentSectionKey>(
+  section: Key,
+  value: unknown,
+): ValidatedSectionMap[Key] => {
+  return validators[section](value) as ValidatedSectionMap[Key];
+};
+
+const parseStoredSection = <Key extends ContentSectionKey>(key: Key, contentJson: string) => {
+  try {
+    const parsed = JSON.parse(contentJson) as unknown;
+    return normalizeContentSection(key, parsed);
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw new ApiError(500, "INVALID_STORED_CONTENT", "站点配置暂时不可用");
+    }
+    throw error;
+  }
+};
+
+export const loadContentSection = async <Key extends ContentSectionKey>(
+  db: D1Database,
+  key: Key,
+) => {
+  const row = await db.prepare(`
+    SELECT section_key, content_json, revision, updated_at
+    FROM content_sections
+    WHERE section_key = ?
+  `).bind(key).first<ContentRow>();
+  if (!row) throw new ApiError(503, "SITE_CONFIG_NOT_INITIALIZED", "站点配置尚未初始化");
+  return {
+    content: parseStoredSection(key, row.content_json),
+    revision: Number(row.revision),
+    updatedAt: row.updated_at,
+  };
 };
 
 export const loadSiteContent = async (db: D1Database) => {
@@ -343,16 +398,7 @@ export const loadSiteContent = async (db: D1Database) => {
   for (const key of CONTENT_SECTION_KEYS) {
     const row = rowMap.get(key);
     if (!row) throw new ApiError(503, "SITE_CONFIG_NOT_INITIALIZED", "站点配置尚未初始化");
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(row.content_json) as unknown;
-      sections[key] = normalizeContentSection(key, parsed);
-    } catch (error) {
-      if (error instanceof ApiError) {
-        throw new ApiError(500, "INVALID_STORED_CONTENT", "站点配置暂时不可用");
-      }
-      throw error;
-    }
+    sections[key] = parseStoredSection(key, row.content_json);
     sectionRevisions[key] = Number(row.revision);
     if (row.updated_at > generatedAt) generatedAt = row.updated_at;
   }
@@ -362,7 +408,7 @@ export const loadSiteContent = async (db: D1Database) => {
     schemaVersion: 8,
     revision,
     generatedAt,
-    etag: `W/\"site-config-${revision}\"`,
+    etag: `W/"site-config-${revision}"`,
     sectionRevisions,
     sections,
   };
@@ -372,13 +418,37 @@ export const siteConfigCacheUrl = (request: Request) => {
   return new URL("/__edge-cache/site-config-v8", request.url).toString();
 };
 
-export const musicCacheUrl = (request: Request) => {
-  const source = new URL(request.url);
-  const cache = new URL("/__edge-cache/music-v6", source);
-  cache.search = source.search;
+export const musicCacheUrl = (request: Request, revision: number, playlistId = "") => {
+  const cache = new URL("/__edge-cache/music-v7", request.url);
+  cache.searchParams.set("revision", String(revision));
+  if (playlistId) cache.searchParams.set("playlistId", playlistId);
   return cache.toString();
 };
 
-export const hitokotoCacheUrl = (request: Request) => {
-  return new URL("/__edge-cache/hitokoto", request.url).toString();
+export const userPlaylistsCacheUrl = (request: Request, userId: string) => {
+  const cache = new URL("/__edge-cache/music-user-playlists-v1", request.url);
+  cache.searchParams.set("uid", userId);
+  return cache.toString();
+};
+
+export const hitokotoCacheUrl = (request: Request, revision: number) => {
+  const cache = new URL("/__edge-cache/hitokoto-v2", request.url);
+  cache.searchParams.set("revision", String(revision));
+  return cache.toString();
+};
+
+export const versionCacheUrl = (request: Request) => {
+  return new URL("/__edge-cache/version-v2", request.url).toString();
+};
+
+export const assetCacheUrl = (
+  request: Request,
+  id: string,
+  kind: "wallpaper" | "site_icon",
+  download: boolean,
+) => {
+  const cache = new URL(`/__edge-cache/assets-v1/${encodeURIComponent(id)}`, request.url);
+  cache.searchParams.set("kind", kind);
+  cache.searchParams.set("download", download ? "1" : "0");
+  return cache.toString();
 };

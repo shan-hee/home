@@ -1,18 +1,40 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { requestJson } from "@/services/apiClient";
-import { useMainStore } from "@/store";
+import { useMainStore } from "@/stores/main";
 import { useSiteContentStore } from "@/stores/siteContent";
 import { useVisitorAppearanceStore } from "@/stores/visitorAppearance";
 import type { BackgroundEffect } from "@/typings/store";
-import { initSnowfall, closeSnowfall } from "@/utils/season/snow";
-import { initFirefly, closeFirefly } from "@/utils/season/firefly";
-import { initLantern, closeLantern } from "@/utils/season/lantern";
-import { initMeteor, closeMeteor } from "@/utils/season/meteor";
 import "@/components/Background.scss";
 
 interface Props {
   onLoadComplete: () => void;
 }
+
+interface EffectController {
+  init: () => void;
+  close: () => void;
+}
+
+const effectLoaders: Record<BackgroundEffect, () => Promise<EffectController>> = {
+  meteor: () => import("@/utils/season/meteor").then((mod) => ({ init: mod.initMeteor, close: mod.closeMeteor })),
+  snow: () => import("@/utils/season/snow").then((mod) => ({ init: mod.initSnowfall, close: mod.closeSnowfall })),
+  firefly: () => import("@/utils/season/firefly").then((mod) => ({ init: mod.initFirefly, close: mod.closeFirefly })),
+  lantern: () => import("@/utils/season/lantern").then((mod) => ({ init: mod.initLantern, close: mod.closeLantern })),
+};
+
+const loadedEffects = new Map<BackgroundEffect, EffectController>();
+
+const loadEffect = async (effect: BackgroundEffect) => {
+  const existing = loadedEffects.get(effect);
+  if (existing) return existing;
+  const controller = await effectLoaders[effect]();
+  loadedEffects.set(effect, controller);
+  return controller;
+};
+
+const closeLoadedEffects = () => {
+  loadedEffects.forEach((controller) => controller.close());
+};
 
 const preloadImage = (url: string, timeout = 12000) => new Promise<HTMLImageElement | null>((resolve) => {
   const image = new Image();
@@ -42,6 +64,10 @@ const lunarNewYearRanges: Record<number, [string, string]> = {
   2030: ["2030-01-27", "2030-02-17"],
 };
 
+const localIsoDate = (date: Date) => (
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+);
+
 const automaticEffects = (date = new Date()): BackgroundEffect[] => {
   const result: BackgroundEffect[] = [];
   const month = date.getMonth() + 1;
@@ -50,12 +76,11 @@ const automaticEffects = (date = new Date()): BackgroundEffect[] => {
   if ([12, 1, 2].includes(month)) result.push("snow");
   if ([6, 7, 8].includes(month) && (hour >= 19 || hour < 6)) result.push("firefly");
   const range = lunarNewYearRanges[date.getFullYear()];
-  const today = date.toISOString().slice(0, 10);
+  const today = localIsoDate(date);
   if (range && today >= range[0] && today <= range[1]) result.push("lantern");
   return result;
 };
 
-const closeAllEffects = () => { closeMeteor(); closeSnowfall(); closeFirefly(); closeLantern(); };
 const assetUrl = (assetId: string) => `/api/assets/${encodeURIComponent(assetId)}`;
 
 interface RemoteWallpaper {
@@ -84,10 +109,13 @@ export default function Background({ onLoadComplete }: Props) {
   const sequence = useRef(0);
   const initialComplete = useRef(false);
   const timers = useRef<number[]>([]);
+  const frames = useRef<number[]>([]);
 
   const clearTimers = useCallback(() => {
     timers.current.forEach((timer) => window.clearTimeout(timer));
     timers.current = [];
+    frames.current.forEach((frame) => cancelAnimationFrame(frame));
+    frames.current = [];
   }, []);
 
   const finishInitial = useCallback(() => {
@@ -128,7 +156,6 @@ export default function Background({ onLoadComplete }: Props) {
         return assetId ? assetUrl(assetId) : null;
       }
       const params = new URLSearchParams({ source: wallpaper.source, variant });
-      if (wallpaper.source === "wallhaven") params.set("rotationMinutes", String(rotationMinutes));
       if (wallpaper.source === "custom") {
         params.set("current", assetId!);
         params.set("cursor", String(rotationTick));
@@ -153,13 +180,21 @@ export default function Background({ onLoadComplete }: Props) {
         return;
       }
       setNextUrl(candidate); setTransitioning(true); setBlurringIn(false);
-      timers.current.push(window.setTimeout(() => requestId === sequence.current && setBlurringIn(true), 30));
+      timers.current.push(window.setTimeout(() => {
+        if (requestId === sequence.current) setBlurringIn(true);
+      }, 30));
       timers.current.push(window.setTimeout(() => {
         if (requestId !== sequence.current) return;
         setSkipTransition(true);
         currentRef.current = candidate; setCurrentUrl(candidate); setNextUrl(null);
         setTransitioning(false); setBlurringIn(false);
-        requestAnimationFrame(() => requestAnimationFrame(() => setSkipTransition(false)));
+        const frame1 = requestAnimationFrame(() => {
+          const frame2 = requestAnimationFrame(() => {
+            if (requestId === sequence.current) setSkipTransition(false);
+          });
+          frames.current.push(frame2);
+        });
+        frames.current.push(frame1);
       }, 850));
     }).catch(fail);
   }, [activateSolidFallback, assetId, clearTimers, finishInitial, rotationMinutes, rotationTick, variant, wallpaper.source, wallpaperRevision]);
@@ -176,45 +211,57 @@ export default function Background({ onLoadComplete }: Props) {
         tick: current.key === rotationKey ? current.tick + 1 : 1,
       }));
     };
-    const interval = window.setInterval(rotate, duration);
-    const online = () => rotate();
-    const visible = () => {
+    const rotateIfDue = () => {
       if (!document.hidden && Date.now() - lastRotationAt >= duration) rotate();
     };
-    window.addEventListener("online", online);
-    document.addEventListener("visibilitychange", visible);
+    const interval = window.setInterval(rotate, duration);
+    window.addEventListener("online", rotateIfDue);
+    document.addEventListener("visibilitychange", rotateIfDue);
     return () => {
       window.clearInterval(interval);
-      window.removeEventListener("online", online);
-      document.removeEventListener("visibilitychange", visible);
+      window.removeEventListener("online", rotateIfDue);
+      document.removeEventListener("visibilitychange", rotateIfDue);
     };
   }, [assetId, rotationKey, rotationMinutes, wallpaper.source]);
 
   useEffect(() => {
-    if (wallpaper.source !== "custom") return;
-    [wallpaper.desktopAssetId, wallpaper.mobileAssetId]
-      .filter((value): value is string => Boolean(value) && value !== assetId)
-      .forEach((value) => { const image = new Image(); image.decoding = "async"; image.referrerPolicy = "no-referrer"; image.src = assetUrl(value); });
-  }, [assetId, wallpaper.desktopAssetId, wallpaper.mobileAssetId, wallpaper.source]);
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let effectGeneration = 0;
 
-  useEffect(() => {
     const apply = () => {
-      if (document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches || effectsMode === "off") {
-        closeAllEffects(); return;
+      const generation = ++effectGeneration;
+      if (document.hidden || reducedMotion.matches || effectsMode === "off") {
+        closeLoadedEffects();
+        return;
       }
       const desired = new Set<BackgroundEffect>(effectsMode === "manual" ? selectedEffects : automaticEffects());
-      desired.has("meteor") ? initMeteor() : closeMeteor();
-      desired.has("snow") ? initSnowfall() : closeSnowfall();
-      desired.has("firefly") ? initFirefly() : closeFirefly();
-      desired.has("lantern") ? initLantern() : closeLantern();
+      (["meteor", "snow", "firefly", "lantern"] as const).forEach((effect) => {
+        if (!desired.has(effect)) {
+          loadedEffects.get(effect)?.close();
+        }
+      });
+      desired.forEach((effect) => {
+        void loadEffect(effect).then((controller) => {
+          if (generation !== effectGeneration || document.hidden || reducedMotion.matches) return;
+          controller.init();
+        });
+      });
     };
+
     apply();
     const refresh = window.setInterval(apply, 30 * 60 * 1000);
     document.addEventListener("visibilitychange", apply);
-    return () => { window.clearInterval(refresh); document.removeEventListener("visibilitychange", apply); closeAllEffects(); };
+    reducedMotion.addEventListener("change", apply);
+    return () => {
+      effectGeneration += 1;
+      window.clearInterval(refresh);
+      document.removeEventListener("visibilitychange", apply);
+      reducedMotion.removeEventListener("change", apply);
+      closeLoadedEffects();
+    };
   }, [effectsMode, selectedEffects]);
 
-  useEffect(() => () => { sequence.current += 1; clearTimers(); closeAllEffects(); }, [clearTimers]);
+  useEffect(() => () => { sequence.current += 1; clearTimers(); closeLoadedEffects(); }, [clearTimers]);
 
   return <div className={`cover${solidFallback ? " solid-fallback" : ""}`}>
     {currentUrl && !solidFallback && <img src={currentUrl} referrerPolicy="no-referrer" className={`bg current${transitioning ? " blur-out" : ""}${skipTransition ? " no-transition" : ""}`} alt="" aria-hidden="true" onError={() => activateSolidFallback(++sequence.current)} />}

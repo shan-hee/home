@@ -35,6 +35,12 @@ const platformName = () => {
   return "当前设备";
 };
 
+const ensureAdminOfflineInitialized = () => {
+  void import("@/stores/adminOffline").then(({ useAdminOfflineStore }) => {
+    useAdminOfflineStore.getState().initialize();
+  });
+};
+
 interface AuthStore {
   status: AuthStatus;
   device: AuthDevice | null;
@@ -56,11 +62,14 @@ export const useAuthStore = create<AuthStore>()(subscribeWithSelector((set, get)
   expiresAt: null,
   initializePromise: null,
   checkPromise: null,
-  applySession: (response) => set({
-    status: response.authenticated ? "authenticated" : "anonymous",
-    device: response.authenticated && response.device ? response.device : null,
-    expiresAt: response.authenticated ? response.expiresAt || null : null,
-  }),
+  applySession: (response) => {
+    set({
+      status: response.authenticated ? "authenticated" : "anonymous",
+      device: response.authenticated && response.device ? response.device : null,
+      expiresAt: response.authenticated ? response.expiresAt || null : null,
+    });
+    if (response.authenticated) ensureAdminOfflineInitialized();
+  },
   initialize: () => {
     if (get().initializePromise) return get().initializePromise!;
     const promise = (async () => {
@@ -81,7 +90,8 @@ export const useAuthStore = create<AuthStore>()(subscribeWithSelector((set, get)
   },
   checkSession: async () => {
     if (get().checkPromise) return get().checkPromise!;
-    set({ status: "checking" });
+    const previousStatus = get().status;
+    if (previousStatus !== "offline-owner") set({ status: "checking" });
     const promise = requestJson<SessionResponse>("/api/auth/session")
       .then((response) => {
         get().applySession(response);
@@ -96,6 +106,7 @@ export const useAuthStore = create<AuthStore>()(subscribeWithSelector((set, get)
         const remembered = await readRememberedOwner();
         if (remembered) {
           set({ status: "offline-owner", device: { id: remembered.deviceId, name: remembered.deviceName }, expiresAt: remembered.expiresAt });
+          ensureAdminOfflineInitialized();
           return true;
         }
         get().applySession({ authenticated: false });

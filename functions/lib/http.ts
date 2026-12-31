@@ -15,6 +15,19 @@ export const jsonResponse = (
   return new Response(JSON.stringify(body), { ...init, headers });
 };
 
+export const withTimeout = async <Result>(
+  task: (signal: AbortSignal) => Promise<Result>,
+  timeout = 5000,
+) => {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+  try {
+    return await task(controller.signal);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+};
+
 export const fetchWithTimeout = async (
   input: RequestInfo | URL,
   init: RequestInit = {},
@@ -34,9 +47,11 @@ export const fetchJson = async <ResponseBody>(
   init: RequestInit = {},
   timeout = 5000,
 ) => {
-  const headers = new Headers(init.headers);
-  headers.set("accept", "application/json");
-  const response = await fetchWithTimeout(input, { ...init, headers }, timeout);
-  if (!response.ok) throw new Error(`上游接口返回 ${response.status}`);
-  return await response.json() as ResponseBody;
+  return withTimeout(async (signal) => {
+    const headers = new Headers(init.headers);
+    headers.set("accept", "application/json");
+    const response = await fetch(input, { ...init, headers, signal });
+    if (!response.ok) throw new Error(`上游接口返回 ${response.status}`);
+    return await response.json() as ResponseBody;
+  }, timeout);
 };

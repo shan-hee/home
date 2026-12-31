@@ -47,9 +47,13 @@ const fetchSnapshot = async (
   force = false,
 ): Promise<SiteContentSnapshot | null> => {
   const headers = new Headers({ accept: "application/json" });
-  if (etag) headers.set("if-none-match", etag);
-  const input = force ? `/api/site-config?refresh=${Date.now()}` : "/api/site-config";
-  const response = await fetch(input, { headers, credentials: "same-origin", signal });
+  if (etag && !force) headers.set("if-none-match", etag);
+  const response = await fetch("/api/site-config", {
+    headers,
+    credentials: "same-origin",
+    cache: force ? "no-cache" : "default",
+    signal,
+  });
   if (response.status === 304) return null;
   if (!response.ok) throw new Error(`站点配置返回 ${response.status}`);
   const payload: unknown = await response.json();
@@ -71,8 +75,6 @@ const applyDocumentMetadata = (snapshot: SiteContentSnapshot) => {
   if (favicon) favicon.href = profile.siteLogo;
   const appleIcon = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
   if (appleIcon) appleIcon.href = profile.appleLogo;
-  const bookmark = document.querySelector<HTMLLinkElement>('link[rel="bookmark"]');
-  if (bookmark) bookmark.href = profile.appleLogo;
 };
 
 interface SiteContentStore {

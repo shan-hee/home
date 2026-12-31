@@ -1,5 +1,5 @@
-import { apiResponse, ApiError, errorResponse, getRequestId, parseJsonBody, requireSameOrigin } from "../../../lib/api";
-import { requireOwnerSession, writeAuditLog } from "../../../lib/auth";
+import { apiResponse, errorResponse, getRequestId, parseJsonBody, requireSameOrigin } from "../../../lib/api";
+import { prepareAuditLog, requireOwnerSession } from "../../../lib/auth";
 import { fetchSiteIcon } from "../../../lib/siteIcon";
 import type { PagesContext } from "../../../lib/types";
 
@@ -28,7 +28,7 @@ export const onRequestPost = async (context: PagesContext) => {
   const requestId = getRequestId(context.request);
   try {
     requireSameOrigin(context.request);
-    const session = await requireOwnerSession(context.request, context.env);
+    const session = await requireOwnerSession(context.request, context.env, context.waitUntil);
     const body = await parseJsonBody<FetchBody>(context.request, 2048);
     const icon = await fetchSiteIcon(body.siteUrl, body.iconUrl);
     const existing = await context.env.DB.prepare(`
@@ -46,15 +46,22 @@ export const onRequestPost = async (context: PagesContext) => {
     });
     const now = new Date().toISOString();
     try {
-      await context.env.DB.prepare(`
-        INSERT INTO assets (
-          id, object_key, kind, variant, original_name, mime_type,
-          size_bytes, checksum, created_at, created_by_device
-        ) VALUES (?, ?, 'site_icon', NULL, ?, ?, ?, ?, ?, ?)
-      `).bind(
-        id, objectKey, `site-icon.${icon.extension}`, icon.mimeType,
-        icon.bytes.byteLength, icon.checksum, now, session.deviceId,
-      ).run();
+      await context.env.DB.batch([
+        context.env.DB.prepare(`
+          INSERT INTO assets (
+            id, object_key, kind, variant, original_name, mime_type,
+            size_bytes, checksum, created_at, created_by_device
+          ) VALUES (?, ?, 'site_icon', NULL, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          id, objectKey, `site-icon.${icon.extension}`, icon.mimeType,
+          icon.bytes.byteLength, icon.checksum, now, session.deviceId,
+        ),
+        prepareAuditLog(context.env, session, "site-icon.create", id, {
+          sizeBytes: icon.bytes.byteLength,
+          mimeType: icon.mimeType,
+          checksum: icon.checksum,
+        }, now),
+      ]);
     } catch (error) {
       const duplicate = await context.env.DB.prepare(`
         SELECT id, object_key, mime_type, size_bytes, checksum
@@ -70,14 +77,8 @@ export const onRequestPost = async (context: PagesContext) => {
       id, object_key: objectKey, mime_type: icon.mimeType,
       size_bytes: icon.bytes.byteLength, checksum: icon.checksum,
     };
-    await writeAuditLog(context.env, session, "site-icon.create", id, {
-      sizeBytes: icon.bytes.byteLength,
-      mimeType: icon.mimeType,
-      checksum: icon.checksum,
-    });
     return apiResponse({ asset: assetResponse(asset), reused: false }, requestId, { status: 201 });
   } catch (error) {
-    if (error instanceof ApiError) return errorResponse(error, requestId);
     return errorResponse(error, requestId);
   }
 };

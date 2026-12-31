@@ -1,17 +1,17 @@
-import { maxLength, maxValue, minValue, number, object, picklist, pipe, safeParse, string } from "valibot";
+import { maxLength, maxValue, minValue, number, object, optional, picklist, pipe, safeParse, string } from "valibot";
 import type { MainState } from "@/typings/store";
 
 const STORAGE_KEY = "home:player-preferences:v2";
 const playerPreferencesSchema = object({
-  playerOrder: picklist(["list", "single", "shuffle"]),
-  musicVolume: pipe(number(), minValue(0), maxValue(1)),
-  activeMusicPlaylistId: pipe(string(), maxLength(20)),
+  playerOrder: optional(picklist(["list", "single", "shuffle"])),
+  musicVolume: optional(pipe(number(), minValue(0), maxValue(1))),
+  activeMusicPlaylistId: optional(pipe(string(), maxLength(20))),
 });
 
 export interface PlayerPreferences {
-  playerOrder: MainState["playerOrder"];
-  musicVolume: number;
-  activeMusicPlaylistId: string;
+  playerOrder?: MainState["playerOrder"];
+  musicVolume?: number;
+  activeMusicPlaylistId?: string;
 }
 
 export const loadPlayerPreferences = (): PlayerPreferences | null => {
@@ -26,9 +26,11 @@ export const loadPlayerPreferences = (): PlayerPreferences | null => {
   }
 };
 
-export const savePlayerPreferences = (preferences: PlayerPreferences) => {
+export const savePlayerPreferences = (patch: PlayerPreferences) => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
+    const existing = loadPlayerPreferences() ?? {};
+    const next: PlayerPreferences = { ...existing, ...patch };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
     // 当前页面内的播放器设置仍然有效。
   }

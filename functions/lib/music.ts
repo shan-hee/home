@@ -1,11 +1,15 @@
 import { ApiError } from "./api";
-import { fetchWithTimeout } from "./http";
+import { hmacSha256Hex, secureTextEqual } from "./crypto";
+import { withTimeout } from "./http";
+import type { AppEnvironment } from "./types";
 
 const NXVAV_ENDPOINT = "https://api.nxvav.cn/api/music/";
 const CHKSZ_NETEASE_ENDPOINT = "https://api.chksz.com/api/163_music";
 const CHKSZ_NETEASE_LEVEL = "lossless";
 const NETEASE_LYRIC_ENDPOINT = "https://music.163.com/api/song/lyric";
 const NETEASE_USER_PLAYLIST_ENDPOINT = "https://music.163.com/api/user/playlist";
+const RESOLVE_TOKEN_WINDOW_MS = 6 * 60 * 60 * 1000;
+const RESOLVE_TOKEN_MAX_AGE_WINDOWS = 4;
 
 interface MusicUpstreamItem {
   title?: unknown;
@@ -28,6 +32,7 @@ export interface PlaylistItem {
   url: string;
   cover: string;
   lrc: string;
+  resolveToken?: string;
 }
 
 export interface MusicPlaylistSummary {
@@ -54,6 +59,7 @@ interface ChkszMusicPayload {
 }
 
 interface NeteaseLyricPayload {
+  code?: unknown;
   lrc?: { lyric?: unknown };
   yrc?: { lyric?: unknown };
 }
@@ -65,6 +71,61 @@ interface NeteaseUserPlaylistPayload {
 const text = (value: unknown, fallback: string, maxLength: number) => {
   if (typeof value !== "string") return fallback;
   return value.trim().slice(0, maxLength) || fallback;
+};
+
+const currentResolveBucket = () => Math.floor(Date.now() / RESOLVE_TOKEN_WINDOW_MS);
+
+const resolveSignature = async (secret: string, trackId: string, bucket: number) => {
+  const digest = await hmacSha256Hex(secret, `music-resolve:${trackId}:${bucket}`);
+  return digest.slice(0, 32);
+};
+
+export const signMusicResolveToken = async (
+  env: Pick<AppEnvironment, "IP_HASH_SECRET">,
+  trackId: string,
+) => {
+  const secret = env.IP_HASH_SECRET || "";
+  if (secret.length < 32 || !/^\d{1,20}$/.test(trackId)) return "";
+  const bucket = currentResolveBucket();
+  const signature = await resolveSignature(secret, trackId, bucket);
+  return `${bucket}.${signature}`;
+};
+
+export const attachMusicResolveTokens = async (
+  env: Pick<AppEnvironment, "IP_HASH_SECRET">,
+  server: string,
+  tracks: PlaylistItem[],
+) => {
+  if (server !== "netease" || (env.IP_HASH_SECRET || "").length < 32) return tracks;
+  return Promise.all(tracks.map(async (track) => {
+    const resolveToken = await signMusicResolveToken(env, track.id);
+    return resolveToken ? { ...track, resolveToken } : track;
+  }));
+};
+
+export const verifyMusicResolveToken = async (
+  env: Pick<AppEnvironment, "IP_HASH_SECRET" | "APP_ENV">,
+  trackId: string,
+  token: string,
+) => {
+  const secret = env.IP_HASH_SECRET || "";
+  if (secret.length < 32) {
+    if (env.APP_ENV === "development") return;
+    throw new ApiError(503, "MUSIC_RESOLVE_NOT_CONFIGURED", "音乐解析服务未就绪");
+  }
+  const match = token.trim().match(/^(\d{1,12})\.([a-f0-9]{32})$/);
+  if (!match) {
+    throw new ApiError(403, "MUSIC_RESOLVE_FORBIDDEN", "音乐解析令牌无效或已过期");
+  }
+  const bucket = Number(match[1]);
+  const current = currentResolveBucket();
+  if (!Number.isInteger(bucket) || bucket > current + 1 || bucket < current - RESOLVE_TOKEN_MAX_AGE_WINDOWS) {
+    throw new ApiError(403, "MUSIC_RESOLVE_FORBIDDEN", "音乐解析令牌无效或已过期");
+  }
+  const expected = await resolveSignature(secret, trackId, bucket);
+  if (!await secureTextEqual(match[2]!, expected)) {
+    throw new ApiError(403, "MUSIC_RESOLVE_FORBIDDEN", "音乐解析令牌无效或已过期");
+  }
 };
 
 const musicResource = (value: unknown, type: "url" | "pic" | "lrc", server: string): MusicResource | null => {
@@ -109,12 +170,13 @@ const chkszMediaUrl = (value: unknown) => {
   try {
     const url = new URL(value);
     if (
-      url.protocol !== "https:"
+      !["http:", "https:"].includes(url.protocol)
       || url.username
       || url.password
       || url.port
       || (url.hostname !== "music.126.net" && !url.hostname.endsWith(".music.126.net"))
     ) return "";
+    url.protocol = "https:";
     return url.toString();
   } catch {
     return "";
@@ -145,13 +207,19 @@ export const normalizeNeteaseUserId = (value: string) => {
   try {
     const url = new URL(normalized);
     if (
-      url.protocol !== "https:"
+      !["http:", "https:"].includes(url.protocol)
       || !["music.163.com", "y.music.163.com"].includes(url.hostname)
       || url.username
       || url.password
       || url.port
     ) return "";
-    const id = url.searchParams.get("id") || "";
+    let id = url.searchParams.get("id") || "";
+    if (!id && url.hash) {
+      const hashQueryIndex = url.hash.indexOf("?");
+      if (hashQueryIndex >= 0) {
+        id = new URLSearchParams(url.hash.slice(hashQueryIndex + 1)).get("id") || "";
+      }
+    }
     return /^\d{1,20}$/.test(id) ? id : "";
   } catch {
     return "";
@@ -169,27 +237,30 @@ export const fetchNeteaseUserPlaylists = async (input: string): Promise<{ userId
   upstream.searchParams.set("limit", "1000");
   upstream.searchParams.set("offset", "0");
 
-  let response: Response;
+  let payload: NeteaseUserPlaylistPayload;
   try {
-    response = await fetchWithTimeout(upstream, {
-      headers: {
-        accept: "application/json",
-        referer: "https://music.163.com/",
-      },
+    payload = await withTimeout(async (signal) => {
+      const response = await fetch(upstream, {
+        headers: {
+          accept: "application/json",
+          referer: "https://music.163.com/",
+        },
+        signal,
+      });
+      if (!response.ok) {
+        throw new ApiError(502, "MUSIC_USER_PLAYLISTS_FAILED", "用户歌单暂时无法查询");
+      }
+      try {
+        return await response.json() as NeteaseUserPlaylistPayload;
+      } catch {
+        throw new ApiError(502, "MUSIC_USER_PLAYLISTS_INVALID", "用户歌单服务返回无效数据");
+      }
     }, 10000);
-  } catch {
-    throw new ApiError(502, "MUSIC_USER_PLAYLISTS_FAILED", "用户歌单暂时无法查询");
-  }
-  if (!response.ok) {
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     throw new ApiError(502, "MUSIC_USER_PLAYLISTS_FAILED", "用户歌单暂时无法查询");
   }
 
-  let payload: NeteaseUserPlaylistPayload;
-  try {
-    payload = await response.json() as NeteaseUserPlaylistPayload;
-  } catch {
-    throw new ApiError(502, "MUSIC_USER_PLAYLISTS_INVALID", "用户歌单服务返回无效数据");
-  }
   if (!Array.isArray(payload.playlist)) {
     throw new ApiError(502, "MUSIC_USER_PLAYLISTS_INVALID", "用户歌单服务返回无效数据");
   }
@@ -228,24 +299,27 @@ export const resolveNeteasePlaybackUrl = async (id: string, apiKey: string | und
   upstream.searchParams.set("level", CHKSZ_NETEASE_LEVEL);
   upstream.searchParams.set("apikey", normalizedApiKey);
 
-  let response: Response;
+  let payload: ChkszMusicPayload;
   try {
-    response = await fetchWithTimeout(upstream, {
-      headers: { accept: "application/json" },
+    payload = await withTimeout(async (signal) => {
+      const response = await fetch(upstream, {
+        headers: { accept: "application/json" },
+        signal,
+      });
+      if (!response.ok) {
+        throw new ApiError(502, "MUSIC_RESOLVE_FAILED", "音乐播放地址暂时无法解析");
+      }
+      try {
+        return await response.json() as ChkszMusicPayload;
+      } catch {
+        throw new ApiError(502, "MUSIC_RESOLVE_INVALID", "音乐解析服务返回无效数据");
+      }
     }, 8000);
-  } catch {
-    throw new ApiError(502, "MUSIC_RESOLVE_FAILED", "音乐播放地址暂时无法解析");
-  }
-  if (!response.ok) {
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     throw new ApiError(502, "MUSIC_RESOLVE_FAILED", "音乐播放地址暂时无法解析");
   }
 
-  let payload: ChkszMusicPayload;
-  try {
-    payload = await response.json() as ChkszMusicPayload;
-  } catch {
-    throw new ApiError(502, "MUSIC_RESOLVE_INVALID", "音乐解析服务返回无效数据");
-  }
   if (payload.code !== 200 || typeof payload.data !== "object" || payload.data === null || Array.isArray(payload.data)) {
     throw new ApiError(502, "MUSIC_RESOLVE_FAILED", "音乐播放地址暂时无法解析");
   }
@@ -274,30 +348,35 @@ export const resolveNeteaseLyrics = async (id: string) => {
   upstream.searchParams.set("yv", "-1");
   upstream.searchParams.set("rv", "-1");
 
-  let response: Response;
-  try {
-    response = await fetchWithTimeout(upstream, {
-      headers: {
-        accept: "application/json",
-        referer: "https://music.163.com/",
-      },
-    }, 8000);
-  } catch {
-    throw new ApiError(502, "MUSIC_LYRIC_FAILED", "逐字歌词暂时无法获取");
-  }
-  if (!response.ok) {
-    throw new ApiError(502, "MUSIC_LYRIC_FAILED", "逐字歌词暂时无法获取");
-  }
-
   let payload: NeteaseLyricPayload;
   try {
-    payload = await response.json() as NeteaseLyricPayload;
-  } catch {
-    throw new ApiError(502, "MUSIC_LYRIC_INVALID", "歌词服务返回无效数据");
+    payload = await withTimeout(async (signal) => {
+      const response = await fetch(upstream, {
+        headers: {
+          accept: "application/json",
+          referer: "https://music.163.com/",
+        },
+        signal,
+      });
+      if (!response.ok) {
+        throw new ApiError(502, "MUSIC_LYRIC_FAILED", "逐字歌词暂时无法获取");
+      }
+      try {
+        return await response.json() as NeteaseLyricPayload;
+      } catch {
+        throw new ApiError(502, "MUSIC_LYRIC_INVALID", "歌词服务返回无效数据");
+      }
+    }, 8000);
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(502, "MUSIC_LYRIC_FAILED", "逐字歌词暂时无法获取");
   }
 
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
     throw new ApiError(502, "MUSIC_LYRIC_INVALID", "歌词服务返回无效数据");
+  }
+  if (typeof payload.code === "number" && payload.code !== 200) {
+    throw new ApiError(502, "MUSIC_LYRIC_FAILED", "逐字歌词暂时无法获取");
   }
 
   const lrc = typeof payload.lrc?.lyric === "string" ? payload.lrc.lyric : "";
@@ -314,24 +393,27 @@ export const fetchMusicPlaylist = async ({ server, type, id }: MusicQuery) => {
   upstream.searchParams.set("type", type);
   upstream.searchParams.set("id", id);
 
-  let response: Response;
+  let payload: unknown;
   try {
-    response = await fetchWithTimeout(upstream, {
-      headers: { accept: "application/json" },
+    payload = await withTimeout(async (signal) => {
+      const response = await fetch(upstream, {
+        headers: { accept: "application/json" },
+        signal,
+      });
+      if (!response.ok) {
+        throw new ApiError(502, "MUSIC_UPSTREAM_FAILED", "音乐服务暂时不可用");
+      }
+      try {
+        return await response.json() as unknown;
+      } catch {
+        throw new ApiError(502, "MUSIC_UPSTREAM_INVALID", "音乐服务返回无效数据");
+      }
     }, 10000);
-  } catch {
-    throw new ApiError(502, "MUSIC_UPSTREAM_FAILED", "音乐服务暂时不可用");
-  }
-  if (!response.ok) {
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     throw new ApiError(502, "MUSIC_UPSTREAM_FAILED", "音乐服务暂时不可用");
   }
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new ApiError(502, "MUSIC_UPSTREAM_INVALID", "音乐服务返回无效数据");
-  }
   if (!Array.isArray(payload)) {
     throw new ApiError(502, "MUSIC_UPSTREAM_INVALID", "音乐服务返回无效数据");
   }

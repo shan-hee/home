@@ -1,5 +1,3 @@
-import { useMainStore } from "@/store";
-
 interface Star {
   x: number;
   y: number;
@@ -181,11 +179,7 @@ const render = (timestamp: number) => {
 };
 
 const initMeteor = () => {
-  const store = useMainStore.getState();
-  if (canvas) {
-    store.patch({ showMeteor: true });
-    return;
-  }
+  if (canvas) return;
 
   canvas = document.createElement("canvas");
   canvas.id = "meteorCanvas";
@@ -206,7 +200,6 @@ const initMeteor = () => {
     return;
   }
 
-  store.patch({ showMeteor: true });
   window.addEventListener("resize", resizeCanvas);
   resizeCanvas();
   lastFrameTime = 0;
@@ -225,7 +218,6 @@ const closeMeteor = () => {
   nextMeteorAt = 0;
   stars.length = 0;
   meteors.length = 0;
-  useMainStore.getState().patch({ showMeteor: false });
 };
 
 export { initMeteor, closeMeteor };

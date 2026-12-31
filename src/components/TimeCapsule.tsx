@@ -7,17 +7,16 @@ import "@/components/TimeCapsule.scss";
 export default function TimeCapsule() {
   const showStart = useSiteContentStore((state) => state.snapshot.sections.preferences.siteStartShow);
   const startDate = useSiteContentStore((state) => state.snapshot.sections.profile.startDate);
-  const [timeData, setTimeData] = useState(getTimeCapsule());
-  const [startText, setStartText] = useState(() => startDate ? siteDateStatistics(new Date(startDate)) : "");
+  const [, setTick] = useState(0);
+
   useEffect(() => {
-    const update = () => {
-      setTimeData(getTimeCapsule());
-      setStartText(startDate ? siteDateStatistics(new Date(startDate)) : "");
-    };
-    update();
-    const timer = window.setInterval(update, 1000);
+    const timer = window.setInterval(() => setTick((value) => value + 1), 60_000);
     return () => window.clearInterval(timer);
-  }, [startDate]);
+  }, []);
+
+  const timeData = getTimeCapsule();
+  const startText = startDate ? siteDateStatistics(startDate) : "";
+
   return (
     <div className="time-capsule">
       <div className="title"><HourglassFull theme="two-tone" size="24" fill={["var(--time-icon-one-color)", "var(--time-icon-two-color)"]} /><span>时光胶囊</span></div>

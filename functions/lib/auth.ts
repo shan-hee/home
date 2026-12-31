@@ -30,6 +30,8 @@ export interface OwnerSession {
   expiresAt: string;
 }
 
+type WaitUntil = (promise: Promise<unknown>) => void;
+
 const parseCookies = (request: Request) => {
   const entries = (request.headers.get("cookie") || "")
     .split(";")
@@ -75,6 +77,18 @@ export const verifyOwnerPassword = async (env: AppEnvironment, candidate: string
   return secureTextEqual(candidate, configured);
 };
 
+const normalizeClientIp = (rawIp: string) => {
+  const ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.split("::");
+  const headParts = head ? head.split(":").filter(Boolean) : [];
+  const tailParts = tail !== undefined && tail ? tail.split(":").filter(Boolean) : [];
+  const missing = tail !== undefined ? Math.max(0, 8 - headParts.length - tailParts.length) : 0;
+  const expanded = [...headParts, ...Array<string>(missing).fill("0"), ...tailParts];
+  if (expanded.length < 4) return ip;
+  return `${expanded.slice(0, 4).map((part) => part.padStart(4, "0")).join(":")}::/64`;
+};
+
 const requestIpHash = async (request: Request, env: AppEnvironment) => {
   const secret = env.IP_HASH_SECRET || "";
   if (secret.length < 32) {
@@ -83,7 +97,7 @@ const requestIpHash = async (request: Request, env: AppEnvironment) => {
   const ip = request.headers.get("cf-connecting-ip")?.trim()
     || (env.APP_ENV === "development" ? "local-development" : "");
   if (!ip) throw new ApiError(503, "CLIENT_ADDRESS_UNAVAILABLE", "登录服务暂时不可用");
-  return hmacSha256Hex(secret, ip);
+  return hmacSha256Hex(secret, normalizeClientIp(ip));
 };
 
 export const assertLoginAllowed = async (request: Request, env: AppEnvironment) => {
@@ -102,26 +116,37 @@ export const assertLoginAllowed = async (request: Request, env: AppEnvironment) 
 
 export const recordLoginFailure = async (env: AppEnvironment, ipHash: string) => {
   const now = new Date();
-  const row = await env.DB.prepare(
-    "SELECT failed_count, window_started_at FROM auth_rate_limits WHERE ip_hash = ?",
-  ).bind(ipHash).first<Pick<RateLimitRow, "failed_count" | "window_started_at">>();
-  const withinWindow = row && Date.parse(row.window_started_at) >= now.getTime() - RATE_WINDOW_MS;
-  const failedCount = withinWindow ? row.failed_count + 1 : 1;
-  const windowStartedAt = withinWindow ? row.window_started_at : now.toISOString();
-  const blockedUntil = failedCount >= RATE_MAX_FAILURES
-    ? new Date(now.getTime() + RATE_BLOCK_MS).toISOString()
-    : null;
+  const nowIso = now.toISOString();
+  const windowCutoff = new Date(now.getTime() - RATE_WINDOW_MS).toISOString();
+  const blockUntilIso = new Date(now.getTime() + RATE_BLOCK_MS).toISOString();
 
   await env.DB.prepare(`
     INSERT INTO auth_rate_limits (
       ip_hash, failed_count, window_started_at, blocked_until, updated_at
-    ) VALUES (?, ?, ?, ?, ?)
+    ) VALUES (?, 1, ?, NULL, ?)
     ON CONFLICT(ip_hash) DO UPDATE SET
-      failed_count = excluded.failed_count,
-      window_started_at = excluded.window_started_at,
-      blocked_until = excluded.blocked_until,
+      failed_count = CASE
+        WHEN auth_rate_limits.window_started_at >= ? THEN auth_rate_limits.failed_count + 1
+        ELSE 1
+      END,
+      window_started_at = CASE
+        WHEN auth_rate_limits.window_started_at >= ? THEN auth_rate_limits.window_started_at
+        ELSE excluded.window_started_at
+      END,
+      blocked_until = CASE
+        WHEN (
+          CASE
+            WHEN auth_rate_limits.window_started_at >= ? THEN auth_rate_limits.failed_count + 1
+            ELSE 1
+          END
+        ) >= ? THEN ?
+        ELSE NULL
+      END,
       updated_at = excluded.updated_at
-  `).bind(ipHash, failedCount, windowStartedAt, blockedUntil, now.toISOString()).run();
+  `).bind(
+    ipHash, nowIso, nowIso,
+    windowCutoff, windowCutoff, windowCutoff, RATE_MAX_FAILURES, blockUntilIso,
+  ).run();
 };
 
 export const clearLoginFailures = async (env: AppEnvironment, ipHash: string) => {
@@ -136,6 +161,7 @@ export const createOwnerSession = async (
   const token = createRandomToken();
   const tokenHash = await sha256Hex(token);
   const now = new Date();
+  const nowIso = now.toISOString();
   const ttlSeconds = sessionTtlSeconds(env);
   const expiresAt = new Date(now.getTime() + ttlSeconds * 1000).toISOString();
   const userAgent = (request.headers.get("user-agent") || "").slice(0, 512);
@@ -145,21 +171,16 @@ export const createOwnerSession = async (
       INSERT INTO owner_devices (
         id, name, user_agent, created_at, last_seen_at, revoked_at
       ) VALUES (?, ?, ?, ?, ?, NULL)
-      ON CONFLICT(id) DO UPDATE SET
-        name = excluded.name,
-        user_agent = excluded.user_agent,
-        last_seen_at = excluded.last_seen_at,
-        revoked_at = NULL
-    `).bind(device.id, device.name, userAgent, now.toISOString(), now.toISOString()),
+    `).bind(device.id, device.name, userAgent, nowIso, nowIso),
     env.DB.prepare(`
       INSERT INTO auth_sessions (
         token_hash, device_id, created_at, expires_at, last_seen_at, revoked_at
       ) VALUES (?, ?, ?, ?, ?, NULL)
-    `).bind(tokenHash, device.id, now.toISOString(), expiresAt, now.toISOString()),
+    `).bind(tokenHash, device.id, nowIso, expiresAt, nowIso),
     env.DB.prepare(`
       INSERT INTO audit_logs (action, target, detail_json, device_id, created_at)
       VALUES ('auth.login', 'session', '{}', ?, ?)
-    `).bind(device.id, now.toISOString()),
+    `).bind(device.id, nowIso),
   ]);
 
   return {
@@ -173,6 +194,7 @@ export const getOwnerSession = async (
   request: Request,
   env: AppEnvironment,
   touch = true,
+  waitUntil?: WaitUntil,
 ): Promise<OwnerSession | null> => {
   const token = sessionTokenFromRequest(request);
   if (!token) return null;
@@ -195,12 +217,14 @@ export const getOwnerSession = async (
   if (!row) return null;
 
   if (touch && Date.parse(row.last_seen_at) < now.getTime() - SESSION_TOUCH_INTERVAL_MS) {
-    await env.DB.batch([
+    const touchPromise = env.DB.batch([
       env.DB.prepare("UPDATE auth_sessions SET last_seen_at = ? WHERE token_hash = ?")
         .bind(now.toISOString(), tokenHash),
       env.DB.prepare("UPDATE owner_devices SET last_seen_at = ? WHERE id = ?")
         .bind(now.toISOString(), row.device_id),
-    ]);
+    ]).catch((error) => console.error("刷新会话活跃时间失败：", error));
+    if (waitUntil) waitUntil(touchPromise);
+    else await touchPromise;
   }
 
   return {
@@ -211,10 +235,28 @@ export const getOwnerSession = async (
   };
 };
 
-export const requireOwnerSession = async (request: Request, env: AppEnvironment) => {
-  const session = await getOwnerSession(request, env);
+export const requireOwnerSession = async (
+  request: Request,
+  env: AppEnvironment,
+  waitUntil?: WaitUntil,
+) => {
+  const session = await getOwnerSession(request, env, true, waitUntil);
   if (!session) throw new ApiError(401, "UNAUTHORIZED", "需要重新登录");
   return session;
+};
+
+export const prepareAuditLog = (
+  env: AppEnvironment,
+  session: OwnerSession,
+  action: string,
+  target: string,
+  details: Record<string, unknown> = {},
+  createdAt = new Date().toISOString(),
+) => {
+  return env.DB.prepare(`
+    INSERT INTO audit_logs (action, target, detail_json, device_id, created_at)
+    VALUES (?, ?, ?, ?, ?)
+  `).bind(action, target, JSON.stringify(details), session.deviceId, createdAt);
 };
 
 export const writeAuditLog = async (
@@ -224,8 +266,5 @@ export const writeAuditLog = async (
   target: string,
   details: Record<string, unknown> = {},
 ) => {
-  await env.DB.prepare(`
-    INSERT INTO audit_logs (action, target, detail_json, device_id, created_at)
-    VALUES (?, ?, ?, ?, ?)
-  `).bind(action, target, JSON.stringify(details), session.deviceId, new Date().toISOString()).run();
+  await prepareAuditLog(env, session, action, target, details).run();
 };

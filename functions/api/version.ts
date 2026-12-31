@@ -1,7 +1,7 @@
 import { apiResponse, ApiError, errorResponse, getRequestId } from "../lib/api";
 import { cachedResponse } from "../lib/cache";
 import { fetchJson } from "../lib/http";
-import { loadSiteContent } from "../lib/siteContent";
+import { loadContentSection, versionCacheUrl } from "../lib/siteContent";
 import type { PagesContext } from "../lib/types";
 
 interface GitHubRelease {
@@ -33,21 +33,17 @@ const compareVersions = (first: string, second: string) => {
 export const onRequestGet = async (context: PagesContext) => {
   const requestId = getRequestId(context.request);
   try {
-    const config = await loadSiteContent(context.env.DB);
-    const profile = config.sections.profile as { repositoryUrl?: unknown };
-    if (typeof profile.repositoryUrl !== "string") {
-      throw new ApiError(500, "REPOSITORY_NOT_CONFIGURED", "代码仓库尚未配置");
-    }
-    const repositoryUrl = new URL(profile.repositoryUrl);
-    const repository = repositoryUrl.pathname.split("/").filter(Boolean).join("/");
-    if (!/^[\w.-]+\/[\w.-]+$/.test(repository)) {
-      throw new ApiError(500, "REPOSITORY_INVALID", "代码仓库配置无效");
-    }
-    const cacheUrl = new URL(
-      `/__edge-cache/version?repository=${encodeURIComponent(repository)}`,
-      context.request.url,
-    ).toString();
-    return await cachedResponse(cacheUrl, 600, context, async () => {
+    return await cachedResponse(versionCacheUrl(context.request), 600, context, async () => {
+      const { content: profile } = await loadContentSection(context.env.DB, "profile");
+      if (typeof profile.repositoryUrl !== "string") {
+        throw new ApiError(500, "REPOSITORY_NOT_CONFIGURED", "代码仓库尚未配置");
+      }
+      const repositoryUrl = new URL(profile.repositoryUrl);
+      const repository = repositoryUrl.pathname.split("/").filter(Boolean).join("/");
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repository)) {
+        throw new ApiError(500, "REPOSITORY_INVALID", "代码仓库配置无效");
+      }
+
       const headers = new Headers({ accept: "application/vnd.github+json", "user-agent": "shan-hee-home" });
 
       try {

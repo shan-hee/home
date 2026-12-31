@@ -1,4 +1,4 @@
-import { useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Bug, Effects, Lamp, Moon, Planet, Pushpin, Snowflake, Sun, System, Time } from "@icon-park/react";
 import { useVisitorAppearanceStore } from "@/stores/visitorAppearance";
 import type { BackgroundEffect, ThemePreference } from "@/typings/store";
@@ -27,8 +27,27 @@ export default function ThemeSwitcher() {
   const selectedEffects = useVisitorAppearanceStore((state) => state.selectedEffects);
   const update = useVisitorAppearanceStore((state) => state.update);
   const [pinned, setPinned] = useState(false);
+  const [open, setOpen] = useState(false);
+  const container = useRef<HTMLElement>(null);
   const current = themeOptions.find((option) => option.value === theme) ?? themeOptions[0]!;
   const CurrentIcon = current.icon;
+
+  useEffect(() => {
+    if (!open || pinned) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!container.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, pinned]);
+
   const toggleEffect = (effect: BackgroundEffect) => {
     const currentEffects = effectsMode === "manual" ? selectedEffects : [];
     const nextEffects = currentEffects.includes(effect)
@@ -38,13 +57,20 @@ export default function ThemeSwitcher() {
   };
 
   return (
-    <nav className={`theme-switcher${pinned ? " is-pinned" : ""}`} aria-label="主题与背景特效">
+    <nav ref={container} className={`theme-switcher${pinned ? " is-pinned" : ""}${open ? " is-open" : ""}`} aria-label="主题与背景特效">
       <div className="theme-row">
-        <button type="button" className="theme-trigger" aria-label={`展开主题与特效选项，当前主题为${current.label}`} title={`当前主题：${current.label}`}>
+        <button
+          type="button"
+          className="theme-trigger"
+          aria-expanded={pinned || open}
+          aria-label={`展开主题与特效选项，当前主题为${current.label}`}
+          title={`当前主题：${current.label}`}
+          onClick={() => setOpen((value) => !value)}
+        >
           <CurrentIcon theme="outline" size="22" fill="currentColor" />
         </button>
         <div className="theme-options">
-          <button type="button" className={`switcher-option${pinned ? " is-active" : ""}`} aria-label={pinned ? "取消固定展开" : "固定展开"} title={pinned ? "取消固定展开" : "固定展开"} aria-pressed={pinned} onClick={(event) => { setPinned(!pinned); if (pinned) event.currentTarget.blur(); }}>
+          <button type="button" className={`switcher-option${pinned ? " is-active" : ""}`} aria-label={pinned ? "取消固定展开" : "固定展开"} title={pinned ? "取消固定展开" : "固定展开"} aria-pressed={pinned} onClick={(event) => { setPinned(!pinned); setOpen(!pinned); if (pinned) event.currentTarget.blur(); }}>
             <Pushpin theme={pinned ? "filled" : "outline"} size="19" fill="currentColor" />
           </button>
           {themeOptions.filter(({ value }) => value !== theme).map((option) => {

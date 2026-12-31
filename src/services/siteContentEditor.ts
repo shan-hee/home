@@ -1,8 +1,8 @@
-import { ApiClientError } from "@/services/apiClient";
+import { ApiClientError, requestJson } from "@/services/apiClient";
 import { useAdminOfflineStore } from "@/stores/adminOffline";
 import { useAuthStore } from "@/stores/auth";
 import { useSiteContentStore } from "@/stores/siteContent";
-import type { SiteContentSections } from "@/typings/siteContent";
+import type { SiteContentSections, SiteContentSnapshot } from "@/typings/siteContent";
 
 interface SectionUpdate<Section extends keyof SiteContentSections> {
   section: Section;
@@ -39,13 +39,19 @@ export const saveSiteContentSection = async <Section extends keyof SiteContentSe
       result.revision,
       result.updatedAt,
     );
+    void useSiteContentStore.getState().refresh(true);
     return result.content;
   } catch (reason) {
     if (reason instanceof ApiClientError && reason.status === 401) {
       useAuthStore.getState().expireSession();
     }
     if (reason instanceof ApiClientError && reason.status === 409) {
-      await useSiteContentStore.getState().refresh(true);
+      try {
+        const latest = await requestJson<SiteContentSnapshot>("/api/admin/content");
+        useSiteContentStore.getState().replaceSnapshot(latest);
+      } catch {
+        await useSiteContentStore.getState().refresh(true);
+      }
     }
     throw reason;
   }

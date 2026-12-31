@@ -1,6 +1,6 @@
 import Message from "@/components/Message";
 import SocialLinks from "@/components/SocialLinks";
-import { useMainStore } from "@/store";
+import { useMainStore } from "@/stores/main";
 import "@/views/Main/Left.scss";
 
 export default function MainLeft({ onOpenOwnerPanel }: { onOpenOwnerPanel: () => void }) {

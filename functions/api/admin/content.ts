@@ -6,7 +6,7 @@ import type { PagesContext } from "../../lib/types";
 export const onRequestGet = async (context: PagesContext) => {
   const requestId = getRequestId(context.request);
   try {
-    await requireOwnerSession(context.request, context.env);
+    await requireOwnerSession(context.request, context.env, context.waitUntil);
     const content = await loadSiteContent(context.env.DB);
     return apiResponse(content, requestId);
   } catch (error) {

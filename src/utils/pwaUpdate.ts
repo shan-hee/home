@@ -1,5 +1,5 @@
 import { registerSW } from "virtual:pwa-register";
-import { useMainStore } from "@/store";
+import { useMainStore } from "@/stores/main";
 import { confirmAction, toast } from "@/ui/toast";
 
 export const setupPwaUpdate = () => {
@@ -11,12 +11,13 @@ export const setupPwaUpdate = () => {
 
   const updateSW = registerSW({
     onNeedRefresh: async () => {
-      const playing = useMainStore.getState().playerStatus === "playing";
+      const state = useMainStore.getState();
+      const activePlayback = state.playerStatus === "playing" || state.playerPlayIntent;
       const accepted = await confirmAction(
-        playing ? "新版本已准备好。确认后将在音乐暂停时刷新。" : "新版本已准备好，是否立即刷新？",
+        activePlayback ? "新版本已准备好。确认后将在音乐暂停时刷新。" : "新版本已准备好，是否立即刷新？",
       );
       if (!accepted) return;
-      if (playing) {
+      if (activePlayback) {
         refreshWhenPaused = true;
         toast.info("新版本将在音乐暂停后应用");
         return;
@@ -30,7 +31,9 @@ export const setupPwaUpdate = () => {
   return useMainStore.subscribe(
     (state) => state.playerStatus,
     (status) => {
-      if (!refreshWhenPaused || status === "playing") return;
+      if (!refreshWhenPaused) return;
+      const state = useMainStore.getState();
+      if (status === "playing" || status === "loading" || state.playerPlayIntent) return;
       refreshWhenPaused = false;
       void updateSW(true);
     },

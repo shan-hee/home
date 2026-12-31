@@ -1,5 +1,5 @@
 import { ApiError } from "./api";
-import { fetchWithTimeout } from "./http";
+import { withTimeout } from "./http";
 import type { AppEnvironment } from "./types";
 
 export type RemoteWallpaperSource = "bing" | "wallhaven";
@@ -44,6 +44,7 @@ const trustedUrl = (value: unknown, hosts: readonly string[], pathPrefix = "/") 
       url.protocol !== "https:"
       || !hosts.includes(url.hostname)
       || !url.pathname.startsWith(pathPrefix)
+      || url.port
       || url.username
       || url.password
     ) return null;
@@ -59,19 +60,21 @@ export const remoteWallpaperImageUrl = (value: unknown) => {
 };
 
 const readJson = async <Payload>(url: URL) => {
-  let response: Response;
   try {
-    response = await fetchWithTimeout(url, { headers: { accept: "application/json" } }, 10000);
-  } catch {
+    return await withTimeout(async (signal) => {
+      const response = await fetch(url, { headers: { accept: "application/json" }, signal });
+      if (!response.ok) {
+        throw new ApiError(502, "WALLPAPER_UPSTREAM_FAILED", "壁纸服务暂时不可用");
+      }
+      try {
+        return await response.json() as Payload;
+      } catch {
+        throw new ApiError(502, "WALLPAPER_UPSTREAM_INVALID", "壁纸服务返回无效数据");
+      }
+    }, 10000);
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
     throw new ApiError(502, "WALLPAPER_UPSTREAM_FAILED", "壁纸服务暂时不可用");
-  }
-  if (!response.ok) {
-    throw new ApiError(502, "WALLPAPER_UPSTREAM_FAILED", "壁纸服务暂时不可用");
-  }
-  try {
-    return await response.json() as Payload;
-  } catch {
-    throw new ApiError(502, "WALLPAPER_UPSTREAM_INVALID", "壁纸服务返回无效数据");
   }
 };
 

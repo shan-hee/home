@@ -44,7 +44,12 @@ interface PreviewImage {
   downloadUrl: string;
   fileName?: string;
 }
-type RemotePreviewState = { loading: boolean; message: string; items: RemoteWallpaperPreview[] };
+type RemotePreviewState = {
+  source: Exclude<WallpaperSource, "custom"> | null;
+  token: number;
+  message: string;
+  items: RemoteWallpaperPreview[];
+};
 type MusicPlaylistPosition = { left: number; width: number; maxHeight: number; top?: number; bottom?: number };
 type UpdateCheckState = {
   status: "idle" | "loading" | "up-to-date" | "available" | "error";
@@ -56,7 +61,7 @@ const keys: Section[] = ["profile", "siteLinks", "socialLinks", "music", "wallpa
 const MAX_ASSET_SIZE = 50 * 1024 * 1024;
 const initialStates = () => Object.fromEntries(keys.map((key) => [key, { saving: false, message: "", error: false }])) as Record<Section, SaveState>;
 const initialMusicPreview = (): MusicPreviewState => ({ status: "idle", message: "", tracks: [], playlists: [] });
-const initialRemotePreview = (): RemotePreviewState => ({ loading: false, message: "", items: [] });
+const initialRemotePreview = (): RemotePreviewState => ({ source: null, token: -1, message: "", items: [] });
 const initialUpdateCheck = (): UpdateCheckState => ({ status: "idle", message: "点击按钮检查代码仓库中的最新 Release 或 Tag", result: null });
 const rotationPresets = [0, 5, 15, 30, 60, 180, 360, 720, 1440] as const;
 
@@ -125,26 +130,34 @@ const viewCopy: Record<ContentSettingsView, { heading: string; description: stri
   about: { heading: "关于此站点", description: "查看版本信息、配置代码仓库并检查更新" },
 };
 
+const isPresetRotation = (minutes: number) => rotationPresets.includes(minutes as typeof rotationPresets[number]);
+
 export default function ContentSettings({ view }: { view: ContentSettingsView }) {
   const authStatus = useAuthStore((state) => state.status);
   const expire = useAuthStore((state) => state.expireSession);
-  const publicSnapshot = useSiteContentStore((state) => state.snapshot);
   const refresh = useSiteContentStore((state) => state.refresh);
   const saveSection = useAdminOfflineStore((state) => state.saveSection);
   const saveDraft = useAdminOfflineStore((state) => state.saveDraft);
   const loadDraft = useAdminOfflineStore((state) => state.loadDraft);
   const discardSection = useAdminOfflineStore((state) => state.discardSection);
-  const [loading, setLoading] = useState(false);
+
+  const [reloadToken, setReloadToken] = useState(0);
+  const [loadedToken, setLoadedToken] = useState(-1);
   const [loadError, setLoadError] = useState("");
   const [snapshot, setSnapshot] = useState<SiteContentSnapshot | null>(null);
   const [drafts, setDrafts] = useState<SiteContentSections | null>(null);
+  const [hitokotoCategoriesInput, setHitokotoCategoriesInput] = useState("");
+  const [customRotationMode, setCustomRotationMode] = useState(false);
+  const [customRotationInput, setCustomRotationInput] = useState("10");
   const [saveStates, setSaveStates] = useState(initialStates);
   const [assets, setAssets] = useState<AssetRecord[]>([]);
-  const [assetsLoaded, setAssetsLoaded] = useState(false);
+  const [assetsReloadToken, setAssetsReloadToken] = useState(0);
+  const [assetsLoadedToken, setAssetsLoadedToken] = useState(-1);
   const [assetMessage, setAssetMessage] = useState("");
   const [assetBusy, setAssetBusy] = useState(false);
   const [previewImage, setPreviewImage] = useState<PreviewImage | null>(null);
   const [remotePreview, setRemotePreview] = useState<RemotePreviewState>(initialRemotePreview);
+  const [remoteRefreshToken, setRemoteRefreshToken] = useState(0);
   const [wallpaperTab, setWallpaperTab] = useState<WallpaperSource | null>(null);
   const [musicPreview, setMusicPreview] = useState<MusicPreviewState>(initialMusicPreview);
   const [musicPlaylistOpen, setMusicPlaylistOpen] = useState(false);
@@ -154,10 +167,10 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
   const musicPreviewRequest = useRef(0);
   const musicPlaylistSelect = useRef<HTMLDivElement>(null);
   const musicPlaylistDropdown = useRef<HTMLDivElement>(null);
-  const wallpaperPreviewRequest = useRef(0);
   const offline = authStatus === "offline-owner";
   const draftWallpaperSource = drafts?.wallpaper.source;
   const activeWallpaperTab = wallpaperTab ?? draftWallpaperSource;
+  const isMusicPlaylistOpen = musicPlaylistOpen && view === "music";
 
   const positionMusicPlaylist = useCallback(() => {
     const trigger = musicPlaylistSelect.current;
@@ -206,48 +219,62 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
     }));
     setSnapshot(base);
     setDrafts(next);
+    setHitokotoCategoriesInput(next.hitokoto.categories.join(", "));
+    const rotation = next.preferences.wallpaperRotationMinutes;
+    const custom = !isPresetRotation(rotation);
+    setCustomRotationMode(custom);
+    setCustomRotationInput(String(custom ? rotation : 10));
     setSaveStates(states);
   }, [loadDraft]);
 
-  const load = useCallback(async () => {
-    setLoading(true); setLoadError("");
-    try {
-      if (offline) {
-        await restoreDrafts(structuredClone(publicSnapshot));
-        setAssetMessage("离线时可以编辑配置，但上传和删除壁纸需要联网");
-      } else {
-        const result = await requestJson<SiteContentSnapshot>("/api/admin/content");
-        await restoreDrafts(result);
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    const run = async () => {
+      try {
+        if (offline) {
+          const fallbackSnapshot = structuredClone(useSiteContentStore.getState().snapshot);
+          await restoreDrafts(fallbackSnapshot);
+          if (!active) return;
+          setLoadError("");
+        } else {
+          const result = await requestJson<SiteContentSnapshot>("/api/admin/content", { signal: controller.signal });
+          if (!active) return;
+          await restoreDrafts(result);
+          if (!active) return;
+          setLoadError("");
+        }
+      } catch (reason) {
+        if (!active || controller.signal.aborted) return;
+        if (reason instanceof ApiClientError && reason.status === 401) expire();
+        setLoadError(reason instanceof ApiClientError ? reason.message : "站点设置暂时无法读取");
+      } finally {
+        if (active) setLoadedToken(reloadToken);
       }
-    } catch (reason) {
-      if (reason instanceof ApiClientError && reason.status === 401) expire();
-      setLoadError(reason instanceof ApiClientError ? reason.message : "站点设置暂时无法读取");
-    } finally {
-      setLoading(false);
-    }
-  }, [expire, offline, publicSnapshot, restoreDrafts]);
+    };
+    void run();
+    return () => { active = false; controller.abort(); };
+  }, [expire, offline, reloadToken, restoreDrafts]);
 
-  useEffect(() => { void load(); }, [load]);
-
-  const loadAssets = useCallback(async () => {
-    if (offline) {
-      setAssetMessage("离线时可以选择已缓存资源，但上传和删除壁纸需要联网");
-      return;
-    }
-    try {
-      const result = await requestJson<{ assets: AssetRecord[] }>("/api/admin/assets");
-      setAssets(result.assets);
-      setAssetsLoaded(true);
-      setAssetMessage("");
-    } catch (reason) {
-      if (reason instanceof ApiClientError && reason.status === 401) expire();
-      setAssetMessage(reason instanceof ApiClientError ? reason.message : "壁纸资源暂时无法读取");
-    }
-  }, [expire, offline]);
+  const loading = loadedToken !== reloadToken;
 
   useEffect(() => {
-    if (view === "wallpaper" && !assetsLoaded) void loadAssets();
-  }, [assetsLoaded, loadAssets, view]);
+    if (view !== "wallpaper" || offline || assetsLoadedToken === assetsReloadToken) return;
+    const controller = new AbortController();
+    void requestJson<{ assets: AssetRecord[] }>("/api/admin/assets", { signal: controller.signal })
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setAssets(result.assets);
+        setAssetsLoadedToken(assetsReloadToken);
+        setAssetMessage("");
+      })
+      .catch((reason) => {
+        if (controller.signal.aborted) return;
+        if (reason instanceof ApiClientError && reason.status === 401) expire();
+        setAssetMessage(reason instanceof ApiClientError ? reason.message : "壁纸资源暂时无法读取");
+      });
+    return () => controller.abort();
+  }, [assetsLoadedToken, assetsReloadToken, expire, offline, view]);
 
   useEffect(() => {
     if (!previewImage) return;
@@ -257,8 +284,7 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
   }, [previewImage]);
 
   useEffect(() => {
-    if (!musicPlaylistOpen) return;
-    positionMusicPlaylist();
+    if (!isMusicPlaylistOpen) return;
     const closeOnPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (!musicPlaylistSelect.current?.contains(target) && !musicPlaylistDropdown.current?.contains(target)) {
@@ -285,14 +311,7 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
       window.removeEventListener("resize", positionMusicPlaylist);
       window.removeEventListener("scroll", repositionOnScroll, true);
     };
-  }, [musicPlaylistOpen, positionMusicPlaylist]);
-
-  useEffect(() => {
-    if (view !== "music") {
-      setMusicPlaylistOpen(false);
-      setMusicPlaylistPosition(null);
-    }
-  }, [view]);
+  }, [isMusicPlaylistOpen, positionMusicPlaylist]);
 
   useEffect(() => {
     if (!snapshot || !drafts) return;
@@ -304,6 +323,33 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
     }, 500);
     return () => window.clearTimeout(timer);
   }, [drafts, saveDraft, snapshot]);
+
+  useEffect(() => {
+    if (view !== "wallpaper" || !activeWallpaperTab || activeWallpaperTab === "custom" || offline) return;
+    const controller = new AbortController();
+    const source = activeWallpaperTab;
+    const token = remoteRefreshToken;
+    void Promise.all((["desktop", "mobile"] as const).map((variant) => {
+      const params = new URLSearchParams({ source, variant });
+      if (token > 0) params.set("refresh", "1");
+      return requestJson<RemoteWallpaperPreview>(`/api/wallpaper?${params}`, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+    })).then((items) => {
+      if (controller.signal.aborted) return;
+      setRemotePreview({ source, token, message: "", items });
+    }).catch((reason) => {
+      if (controller.signal.aborted) return;
+      setRemotePreview({
+        source,
+        token,
+        message: reason instanceof ApiClientError ? reason.message : "在线壁纸预览暂时无法读取",
+        items: [],
+      });
+    });
+    return () => controller.abort();
+  }, [activeWallpaperTab, offline, remoteRefreshToken, view]);
 
   const save = async (section: Section) => {
     if (!snapshot || !drafts || saveStates[section].saving) return;
@@ -317,6 +363,10 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
       const result = outcome.result;
       setSnapshot((current) => current ? { ...current, sectionRevisions: { ...current.sectionRevisions, [section]: result.revision }, sections: { ...current.sections, [section]: structuredClone(result.content) } as SiteContentSections } : current);
       setDrafts((current) => current ? { ...current, [section]: structuredClone(result.content) } as SiteContentSections : current);
+      if (section === "hitokoto") {
+        const savedHitokoto = result.content as SiteContentSections["hitokoto"];
+        setHitokotoCategoriesInput(savedHitokoto.categories.join(", "));
+      }
       setSaveStates((states) => ({ ...states, [section]: { saving: false, message: "已保存", error: false } }));
       void refresh(true);
     } catch (reason) {
@@ -330,6 +380,13 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
     if (!snapshot) return;
     await discardSection(section);
     if (section === "music") resetMusicPreview();
+    if (section === "hitokoto") setHitokotoCategoriesInput(snapshot.sections.hitokoto.categories.join(", "));
+    if (section === "preferences") {
+      const rotation = snapshot.sections.preferences.wallpaperRotationMinutes;
+      const custom = !isPresetRotation(rotation);
+      setCustomRotationMode(custom);
+      setCustomRotationInput(String(custom ? rotation : 10));
+    }
     setDrafts((current) => current ? { ...current, [section]: structuredClone(snapshot.sections[section]) } as SiteContentSections : current);
     setSaveStates((states) => ({ ...states, [section]: { saving: false, message: "已放弃本机草稿", error: false } }));
   };
@@ -344,7 +401,8 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
     const body = new FormData(); body.set("variant", variant); body.set("file", file);
     try {
       const response = await fetch("/api/admin/assets", { method: "POST", body, credentials: "same-origin" });
-      const payload = await response.json() as { asset?: AssetRecord; error?: { message?: string } };
+      if (response.status === 401) expire();
+      const payload = await response.json().catch(() => ({})) as { asset?: AssetRecord; error?: { message?: string } };
       if (!response.ok || !payload.asset) throw new Error(payload.error?.message || "上传失败");
       setAssets((current) => [payload.asset!, ...current]);
       setAssetMessage("壁纸已上传，点击卡片上的勾选按钮即可应用");
@@ -362,6 +420,7 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
       setPreviewImage((current) => current?.url === asset.url ? null : current);
       setAssetMessage("壁纸资源已删除");
     } catch (reason) {
+      if (reason instanceof ApiClientError && reason.status === 401) expire();
       setAssetMessage(reason instanceof ApiClientError ? reason.message : "壁纸删除失败");
     } finally { setAssetBusy(false); }
   };
@@ -396,39 +455,6 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
   const setMusicPlaylistIds = (playlistIds: string[]) => {
     update((draft) => { draft.music.playlistIds = playlistIds; });
   };
-
-  const loadRemoteWallpaperPreview = useCallback(async (source: Exclude<WallpaperSource, "custom">) => {
-    const requestId = ++wallpaperPreviewRequest.current;
-    if (offline) {
-      setRemotePreview({ loading: false, message: "离线时无法刷新在线壁纸预览", items: [] });
-      return;
-    }
-    setRemotePreview({ loading: true, message: "", items: [] });
-    try {
-      const items = await Promise.all((["desktop", "mobile"] as const).map((variant) => {
-        const params = new URLSearchParams({ source, variant });
-        return requestJson<RemoteWallpaperPreview>(`/api/wallpaper?${params}`, { cache: "no-store" });
-      }));
-      if (wallpaperPreviewRequest.current !== requestId) return;
-      setRemotePreview({ loading: false, message: "", items });
-    } catch (reason) {
-      if (wallpaperPreviewRequest.current !== requestId) return;
-      setRemotePreview({
-        loading: false,
-        message: reason instanceof ApiClientError ? reason.message : "在线壁纸预览暂时无法读取",
-        items: [],
-      });
-    }
-  }, [offline]);
-
-  useEffect(() => {
-    if (view !== "wallpaper" || !activeWallpaperTab || activeWallpaperTab === "custom") {
-      wallpaperPreviewRequest.current += 1;
-      setRemotePreview(initialRemotePreview());
-      return;
-    }
-    void loadRemoteWallpaperPreview(activeWallpaperTab);
-  }, [activeWallpaperTab, loadRemoteWallpaperPreview, view]);
 
   const previewMusic = async () => {
     if (!drafts || musicPreview.status === "loading") return;
@@ -503,16 +529,19 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
   const copy = viewCopy[view];
   const reload = () => {
     if (view === "music") resetMusicPreview();
-    void load();
-    if (view === "wallpaper") void loadAssets();
+    setLoadError("");
+    setReloadToken((value) => value + 1);
+    if (view === "wallpaper") setAssetsReloadToken((value) => value + 1);
   };
   if (loadError) return <div className="content-settings"><div className="section-heading"><div><strong>{copy.heading}</strong><small>在线内容以服务器为准，离线修改会保留在当前设备</small></div><button type="button" className="text-button" disabled={loading} onClick={reload}>重新加载</button></div><p className="inline-error">{loadError}</p></div>;
   if (!drafts) return <div className="content-settings"><div className="empty-state">正在读取{copy.heading}…</div></div>;
   const profile = drafts.profile;
   const preferences = drafts.preferences;
-  const rotationValue = rotationPresets.includes(preferences.wallpaperRotationMinutes as typeof rotationPresets[number])
-    ? String(preferences.wallpaperRotationMinutes)
-    : "custom";
+  const rotationValue = customRotationMode ? "custom" : String(preferences.wallpaperRotationMinutes);
+  const displayedAssetMessage = offline
+    ? "离线时可以选择已缓存资源，但上传和删除壁纸需要联网"
+    : assetMessage;
+
   const assetOptions = (variant: AssetRecord["variant"]) => {
     const current = assets.filter((asset) => asset.variant === variant);
     const selectedId = selectedWallpaperId(drafts.wallpaper, variant);
@@ -556,16 +585,22 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
 
   const renderCustomWallpapers = () => <>
     <div className="wallpaper-upload-row">{(["desktop", "mobile"] as const).map((variant) => <label key={variant} className="upload-button"><Upload theme="outline" size="18" /><span>{variant === "desktop" ? "上传桌面壁纸" : "上传移动端壁纸"}</span><input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={offline || assetBusy} onChange={(event) => { void uploadAsset(variant, event.target.files?.[0]); event.currentTarget.value = ""; }} /></label>)}</div>
-    {assetMessage && <p className="asset-message">{assetMessage}</p>}
+    {displayedAssetMessage && <p className="asset-message">{displayedAssetMessage}</p>}
     {(["desktop", "mobile"] as const).map((variant) => <div key={variant} className="asset-group"><strong>{variant === "desktop" ? "桌面端" : "移动端"}</strong><div className="wallpaper-card-grid"><WallpaperCard title="纯色背景" subtitle={variant === "desktop" ? "桌面端" : "移动端"} selected={drafts.wallpaper.source === "custom" && !selectedWallpaperId(drafts.wallpaper, variant)} onApply={() => applyCustomWallpaper(variant, null)} />{assetOptions(variant).map((asset) => <WallpaperCard key={asset.id} title={asset.originalName} subtitle={variant === "desktop" ? "桌面端" : "移动端"} imageUrl={asset.url} downloadUrl={assetDownloadUrl(asset)} downloadName={asset.originalName} selected={drafts.wallpaper.source === "custom" && selectedWallpaperId(drafts.wallpaper, variant) === asset.id} onPreview={() => openAssetPreview(asset)} onApply={() => applyCustomWallpaper(variant, asset.id)} onDelete={asset.createdAt ? () => void deleteAsset(asset) : undefined} deleteDisabledReason={assetDeleteDisabledReason(asset)} />)}</div></div>)}
   </>;
 
-  const renderRemoteWallpapers = (source: Exclude<WallpaperSource, "custom">) => <section className="remote-wallpapers">
-    <div className="remote-wallpaper-toolbar"><strong>{source === "bing" ? "Bing 每日壁纸" : "Wallhaven 随机壁纸"}</strong><button type="button" title="刷新预览" aria-label="刷新在线壁纸预览" disabled={offline || remotePreview.loading} onClick={() => void loadRemoteWallpaperPreview(source)}><Refresh theme="outline" size="18" /></button></div>
-    {remotePreview.loading && <p className="asset-message">正在读取在线壁纸…</p>}
-    {remotePreview.message && <p className="asset-message is-error">{remotePreview.message}</p>}
-    {remotePreview.items.length > 0 && <div className="wallpaper-card-grid">{remotePreview.items.map((item) => <WallpaperCard key={item.variant} title={item.title} subtitle={item.variant === "desktop" ? "桌面端" : "移动端"} imageUrl={item.imageUrl} downloadUrl={remoteDownloadUrl(item)} selected={drafts.wallpaper.source === source} onPreview={() => openRemotePreview(item)} onApply={() => update((draft) => { draft.wallpaper.source = source; })} />)}</div>}
-  </section>;
+  const renderRemoteWallpapers = (source: Exclude<WallpaperSource, "custom">) => {
+    const isMatched = remotePreview.source === source && remotePreview.token === remoteRefreshToken;
+    const remoteLoading = !offline && !isMatched;
+    const remoteMessage = offline ? "离线时无法刷新在线壁纸预览" : (isMatched ? remotePreview.message : "");
+    const remoteItems = isMatched ? remotePreview.items : [];
+    return <section className="remote-wallpapers">
+      <div className="remote-wallpaper-toolbar"><strong>{source === "bing" ? "Bing 每日壁纸" : "Wallhaven 随机壁纸"}</strong><button type="button" title="刷新预览" aria-label="刷新在线壁纸预览" disabled={offline || remoteLoading} onClick={() => setRemoteRefreshToken((value) => value + 1)}><Refresh theme="outline" size="18" /></button></div>
+      {remoteLoading && <p className="asset-message">正在读取在线壁纸…</p>}
+      {remoteMessage && <p className="asset-message is-error">{remoteMessage}</p>}
+      {remoteItems.length > 0 && <div className="wallpaper-card-grid">{remoteItems.map((item) => <WallpaperCard key={item.variant} title={item.title} subtitle={item.variant === "desktop" ? "桌面端" : "移动端"} imageUrl={item.imageUrl} downloadUrl={remoteDownloadUrl(item)} selected={drafts.wallpaper.source === source} onPreview={() => openRemotePreview(item)} onApply={() => update((draft) => { draft.wallpaper.source = source; })} />)}</div>}
+    </section>;
+  };
   const profileFields: Array<[keyof typeof profile, string, "text" | "url" | "textarea", boolean?]> = [["siteName", "站点名称", "text"], ["author", "作者", "text"], ["mainName", "主页名称", "text"], ["siteUrl", "站点地址", "url"], ["keywords", "关键词", "text", true], ["description", "简介", "textarea", true], ["siteLogo", "站点图标", "text"], ["mainLogo", "主页图标", "text"], ["appleLogo", "Apple 图标", "text"], ["startDate", "建站日期", "text"], ["icp", "ICP备案号", "text"], ["mps", "公安备案号", "text"], ["repositoryUrl", "GitHub 仓库地址", "url", true]];
 
   const renderMusicSettings = () => {
@@ -589,7 +624,7 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
       void previewMusic();
     };
     const toggleMusicPlaylistDropdown = () => {
-      const nextOpen = !musicPlaylistOpen;
+      const nextOpen = !isMusicPlaylistOpen;
       if (nextOpen) positionMusicPlaylist();
       else setMusicPlaylistPosition(null);
       setMusicPlaylistOpen(nextOpen);
@@ -600,13 +635,13 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
       <div className="form-field"><span>平台</span><ThemedSelect ariaLabel="平台" value={drafts.music.server} options={[{ value: "netease", label: "网易云音乐" }, { value: "tencent", label: "QQ 音乐" }, { value: "kugou", label: "酷狗音乐" }, { value: "baidu", label: "百度音乐" }, { value: "kuwo", label: "酷我音乐" }]} onChange={(value) => updateMusicServer(value as MusicContentConfig["server"])} /></div>
       <div className="form-field"><span>类型</span><ThemedSelect ariaLabel="类型" value={drafts.music.type} options={[{ value: "playlist", label: "歌单" }, { value: "song", label: "单曲" }, { value: "album", label: "专辑" }, { value: "artist", label: "歌手" }, { value: "search", label: "搜索" }, ...(drafts.music.server === "netease" ? [{ value: "user", label: "用户" }] : [])]} onChange={(value) => updateMusicType(value as MusicContentConfig["type"])} /></div>
       <label className="wide">{userMode ? "网易云用户 ID" : "资源 ID / 搜索词"}<span className="music-query-control"><input value={drafts.music.id} placeholder={userMode ? "用户 ID 或用户主页地址" : undefined} onChange={(event) => updateMusicId(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); queryMusic(); } }} /><button type="button" title={offline ? "离线时无法查询" : userMode ? "查询用户公开歌单" : "查询音乐内容"} aria-label={userMode ? "查询用户公开歌单" : "查询音乐内容"} disabled={offline || musicPreview.status === "loading" || !drafts.music.id.trim()} onClick={queryMusic}><Search theme="outline" size="18" /></button></span></label>
-      {userMode && <div ref={musicPlaylistSelect} className={`music-playlist-select${musicPlaylistOpen ? " is-open" : ""}`}>
-        <button type="button" className="music-playlist-trigger" aria-expanded={musicPlaylistOpen} aria-controls="music-playlist-dropdown" onClick={toggleMusicPlaylistDropdown}>
+      {userMode && <div ref={musicPlaylistSelect} className={`music-playlist-select${isMusicPlaylistOpen ? " is-open" : ""}`}>
+        <button type="button" className="music-playlist-trigger" aria-expanded={isMusicPlaylistOpen} aria-controls="music-playlist-dropdown" onClick={toggleMusicPlaylistDropdown}>
           <span>{musicPreview.playlists.length > 0 ? `${musicPreview.playlists.length} 个候选歌单，已选择 ${selectedIds.length} 个` : selectedIds.length > 0 ? `已选择 ${selectedIds.length} 个歌单` : "请选择要展示的歌单"}</span>
           <span className="music-playlist-arrow" aria-hidden="true" />
         </button>
       </div>}
-      {userMode && musicPlaylistOpen && musicPlaylistPosition && createPortal(<div ref={musicPlaylistDropdown} id="music-playlist-dropdown" className="music-playlist-dropdown" style={musicPlaylistPosition}>
+      {userMode && isMusicPlaylistOpen && musicPlaylistPosition && createPortal(<div ref={musicPlaylistDropdown} id="music-playlist-dropdown" className="music-playlist-dropdown" style={musicPlaylistPosition}>
           <label className="music-playlist-filter"><Search theme="outline" size="16" /><input value={musicPlaylistFilter} placeholder="搜索歌单名称或 ID" aria-label="搜索歌单名称或 ID" onChange={(event) => setMusicPlaylistFilter(event.target.value)} /></label>
           <section className={`music-preview is-playlists${musicPreview.status === "error" ? " is-error" : ""}`} aria-live="polite">
             <header><strong>{musicPreview.message || (offline ? "离线状态下仅显示已保存的歌单 ID" : drafts.music.id.trim() ? "正在读取用户公开歌单…" : "请先输入网易云用户 ID")}</strong>{musicPreview.playlists.length > 0 && <div className="music-preview-actions"><button type="button" onClick={selectAllPlaylists}>全选</button><button type="button" disabled={!selectedIds.length} onClick={() => setMusicPlaylistIds([])}>清空</button></div>}</header>
@@ -620,7 +655,7 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
         </div>, document.body)}
       {!userMode && musicPreview.status !== "idle" && <section className={`music-preview${musicPreview.status === "error" ? " is-error" : ""}`} aria-live="polite">
         <header><strong>{musicPreview.message}</strong></header>
-        {musicPreview.tracks.length > 0 && <ol>{musicPreview.tracks.slice(0, 100).map((track, index) => <li key={`${track.url}-${index}`}>{track.cover ? <img src={track.cover} alt="" loading="lazy" /> : <span className="music-preview-cover" aria-hidden="true" />}<span><strong>{track.name}</strong><small>{track.artist}</small></span></li>)}</ol>}
+        {musicPreview.tracks.length > 0 && <ol>{musicPreview.tracks.slice(0, 100).map((track, index) => <li key={`${track.url}-${index}`}>{track.cover ? <img src={track.cover} referrerPolicy="no-referrer" alt="" loading="lazy" /> : <span className="music-preview-cover" aria-hidden="true" />}<span><strong>{track.name}</strong><small>{track.artist}</small></span></li>)}</ol>}
       </section>}
     </div><SaveRow state={saveStates.music} dirty={dirty("music")} saveDisabled={userMode && selectedIds.length === 0} onSave={() => void save("music")} onDiscard={() => void discard("music")} /></div>;
   };
@@ -634,12 +669,29 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
       <div className="form-field"><span>播放器快捷键</span><ThemedSelect ariaLabel="播放器快捷键" value={String(preferences.playerKeyboardShortcuts)} options={[{ value: "true", label: "开启" }, { value: "false", label: "关闭" }]} onChange={(value) => update((draft) => { draft.preferences.playerKeyboardShortcuts = value === "true"; })} /></div>
       <div className="form-field"><span>默认播放顺序</span><ThemedSelect ariaLabel="默认播放顺序" value={preferences.playerDefaultOrder} options={[{ value: "shuffle", label: "随机" }, { value: "list", label: "顺序" }, { value: "single", label: "单曲循环" }]} onChange={(value) => update((draft) => { draft.preferences.playerDefaultOrder = value as typeof preferences.playerDefaultOrder; })} /></div>
       <label>默认音量<input type="number" min="0" max="1" step="0.05" value={preferences.playerDefaultVolume} onChange={(event) => update((draft) => { draft.preferences.playerDefaultVolume = Number(event.target.value); })} /></label>
-      <div className="form-field"><span>壁纸自动切换</span><ThemedSelect ariaLabel="壁纸自动切换" value={rotationValue} options={[{ value: "0", label: "不切换" }, { value: "5", label: "每 5 分钟" }, { value: "15", label: "每 15 分钟" }, { value: "30", label: "每 30 分钟" }, { value: "60", label: "每小时" }, { value: "180", label: "每 3 小时" }, { value: "360", label: "每 6 小时" }, { value: "720", label: "每 12 小时" }, { value: "1440", label: "每天" }, { value: "custom", label: "自定义" }]} onChange={(value) => update((draft) => { draft.preferences.wallpaperRotationMinutes = value === "custom" ? 10 : Number(value); })} /></div>
-      {rotationValue === "custom" && <label>自定义切换时间（分钟）<input type="number" min="1" max="10080" step="1" value={preferences.wallpaperRotationMinutes} onChange={(event) => update((draft) => { draft.preferences.wallpaperRotationMinutes = Number(event.target.value); })} /></label>}
+      <div className="form-field"><span>壁纸自动切换</span><ThemedSelect ariaLabel="壁纸自动切换" value={rotationValue} options={[{ value: "0", label: "不切换" }, { value: "5", label: "每 5 分钟" }, { value: "15", label: "每 15 分钟" }, { value: "30", label: "每 30 分钟" }, { value: "60", label: "每小时" }, { value: "180", label: "每 3 小时" }, { value: "360", label: "每 6 小时" }, { value: "720", label: "每 12 小时" }, { value: "1440", label: "每天" }, { value: "custom", label: "自定义" }]} onChange={(value) => {
+        if (value === "custom") {
+          setCustomRotationMode(true);
+          const minutes = preferences.wallpaperRotationMinutes >= 1 ? preferences.wallpaperRotationMinutes : 10;
+          setCustomRotationInput(String(minutes));
+          update((draft) => { draft.preferences.wallpaperRotationMinutes = minutes; });
+        } else {
+          setCustomRotationMode(false);
+          update((draft) => { draft.preferences.wallpaperRotationMinutes = Number(value); });
+        }
+      }} /></div>
+      {customRotationMode && <label>自定义切换时间（分钟）<input type="number" min="1" max="10080" step="1" value={customRotationInput} onChange={(event) => {
+        const raw = event.target.value;
+        setCustomRotationInput(raw);
+        const parsed = Number(raw);
+        if (raw.trim() !== "" && Number.isInteger(parsed) && parsed >= 1 && parsed <= 10080) {
+          update((draft) => { draft.preferences.wallpaperRotationMinutes = parsed; });
+        }
+      }} /></label>}
       <label>天气城市<input value={preferences.weatherLocation?.city || ""} placeholder="留空使用访问者 IP 粗定位" onChange={(event) => update((draft) => { const city = event.target.value; draft.preferences.weatherLocation = city ? { city, latitude: draft.preferences.weatherLocation?.latitude || 0, longitude: draft.preferences.weatherLocation?.longitude || 0 } : null; })} /></label>
       <label>纬度<input type="number" min="-90" max="90" step="0.01" disabled={!preferences.weatherLocation} value={preferences.weatherLocation?.latitude ?? ""} onChange={(event) => update((draft) => { if (draft.preferences.weatherLocation) draft.preferences.weatherLocation.latitude = Number(event.target.value); })} /></label>
       <label>经度<input type="number" min="-180" max="180" step="0.01" disabled={!preferences.weatherLocation} value={preferences.weatherLocation?.longitude ?? ""} onChange={(event) => update((draft) => { if (draft.preferences.weatherLocation) draft.preferences.weatherLocation.longitude = Number(event.target.value); })} /></label>
-    </div><SaveRow state={saveStates.preferences} dirty={dirty("preferences")} onSave={() => void save("preferences")} onDiscard={() => void discard("preferences")} /></div>;
+    </div><SaveRow state={saveStates.preferences} dirty={dirty("preferences")} saveDisabled={customRotationMode && (!Number.isInteger(Number(customRotationInput)) || Number(customRotationInput) < 1 || Number(customRotationInput) > 10080)} onSave={() => void save("preferences")} onDiscard={() => void discard("preferences")} /></div>;
 
     if (view === "wallpaper") return <div className="admin-section">
       <div className="wallpaper-source-tabs" role="tablist" aria-label="壁纸来源">{(["bing", "wallhaven", "custom"] as const).map((source) => <button key={source} type="button" role="tab" aria-selected={activeWallpaperTab === source} className={activeWallpaperTab === source ? "is-active" : ""} onClick={() => setWallpaperTab(source)}>{source === "bing" ? "Bing" : source === "wallhaven" ? "Wallhaven" : "自定义"}</button>)}</div>
@@ -667,7 +719,13 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
       </section>
     </div>;
 
-    return <div className="admin-section"><div className="form-grid"><div className="form-field"><span>模式</span><ThemedSelect ariaLabel="一言模式" value={drafts.hitokoto.mode} options={[{ value: "remote", label: "远程一言" }, { value: "fixed", label: "固定内容" }]} onChange={(value) => update((draft) => { draft.hitokoto.mode = value as SiteContentSections["hitokoto"]["mode"]; })} /></div><label className="wide">远程分类（逗号分隔）<input value={drafts.hitokoto.categories.join(", ")} onChange={(event) => update((draft) => { draft.hitokoto.categories = event.target.value.split(/[,，]/).map((item) => item.trim()).filter(Boolean); })} /></label><label className="wide">固定内容<textarea rows={2} value={drafts.hitokoto.fixedText} onChange={(event) => update((draft) => { draft.hitokoto.fixedText = event.target.value; })} /></label><label>固定内容来源<input value={drafts.hitokoto.fixedFrom} onChange={(event) => update((draft) => { draft.hitokoto.fixedFrom = event.target.value; })} /></label><label className="wide">失败时内容<textarea rows={2} value={drafts.hitokoto.fallbackText} onChange={(event) => update((draft) => { draft.hitokoto.fallbackText = event.target.value; })} /></label><label>失败时来源<input value={drafts.hitokoto.fallbackFrom} onChange={(event) => update((draft) => { draft.hitokoto.fallbackFrom = event.target.value; })} /></label></div><SaveRow state={saveStates.hitokoto} dirty={dirty("hitokoto")} onSave={() => void save("hitokoto")} onDiscard={() => void discard("hitokoto")} /></div>;
+    return <div className="admin-section"><div className="form-grid"><div className="form-field"><span>模式</span><ThemedSelect ariaLabel="一言模式" value={drafts.hitokoto.mode} options={[{ value: "remote", label: "远程一言" }, { value: "fixed", label: "固定内容" }]} onChange={(value) => update((draft) => { draft.hitokoto.mode = value as SiteContentSections["hitokoto"]["mode"]; })} /></div><label className="wide">远程分类（逗号分隔）<input value={hitokotoCategoriesInput} onChange={(event) => {
+      const raw = event.target.value;
+      setHitokotoCategoriesInput(raw);
+      update((draft) => {
+        draft.hitokoto.categories = raw.split(/[,，]/).map((item) => item.trim()).filter(Boolean);
+      });
+    }} /></label><label className="wide">固定内容<textarea rows={2} value={drafts.hitokoto.fixedText} onChange={(event) => update((draft) => { draft.hitokoto.fixedText = event.target.value; })} /></label><label>固定内容来源<input value={drafts.hitokoto.fixedFrom} onChange={(event) => update((draft) => { draft.hitokoto.fixedFrom = event.target.value; })} /></label><label className="wide">失败时内容<textarea rows={2} value={drafts.hitokoto.fallbackText} onChange={(event) => update((draft) => { draft.hitokoto.fallbackText = event.target.value; })} /></label><label>失败时来源<input value={drafts.hitokoto.fallbackFrom} onChange={(event) => update((draft) => { draft.hitokoto.fallbackFrom = event.target.value; })} /></label></div><SaveRow state={saveStates.hitokoto} dirty={dirty("hitokoto")} onSave={() => void save("hitokoto")} onDiscard={() => void discard("hitokoto")} /></div>;
   };
 
   return <div className="content-settings"><div className="section-heading"><div><strong>{copy.heading}</strong><small>{offline ? "当前离线，保存操作会留在本机等待提交" : copy.description}</small></div><button type="button" className="text-button" disabled={loading} onClick={reload}>{loading ? "加载中…" : "重新加载"}</button></div><div className="settings-page-body">{renderPage()}</div>{previewImage && <WallpaperPreview image={previewImage} onClose={() => setPreviewImage(null)} />}</div>;

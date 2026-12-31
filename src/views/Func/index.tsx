@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Music from "@/components/Music";
 import Weather from "@/components/Weather";
-import { useMainStore } from "@/store";
+import { useMainStore } from "@/stores/main";
 import { useSiteContentStore } from "@/stores/siteContent";
 import { getCurrentTime } from "@/utils/getTime";
 import "@/views/Func/index.scss";
@@ -19,10 +19,7 @@ const getCalendarText = (date: Date) => {
   return { lunar: `${month}${lunarDayNames[day] || ""}`, weekday: weekdayFormatter.format(date) };
 };
 
-export default function Func() {
-  const mobile = useMainStore((state) => state.mobileFuncState);
-  const musicRevision = useSiteContentStore((state) => state.snapshot.sectionRevisions.music);
-  const preferencesRevision = useSiteContentStore((state) => state.snapshot.sectionRevisions.preferences);
+function ClockDisplay() {
   const [time, setTime] = useState<CurrentTime>(() => getCurrentTime());
   const [calendar, setCalendar] = useState(() => getCalendarText(new Date()));
 
@@ -37,7 +34,6 @@ export default function Func() {
         setCalendar(getCalendarText(now));
       }
     };
-    update();
     const timer = window.setInterval(update, 1000);
     return () => window.clearInterval(timer);
   }, []);
@@ -45,16 +41,25 @@ export default function Func() {
   const dateText = useMemo(() => `${time.year} 年 ${time.month} 月 ${time.day} 日`, [time.day, time.month, time.year]);
 
   return (
+    <div className="time">
+      <div className="date">{dateText}</div>
+      <div className="lunar-date"><span>{calendar.lunar}</span><span aria-hidden="true">&nbsp;·&nbsp;</span><span>{calendar.weekday}</span></div>
+      <div className="text"><span>{time.hour}:{time.minute}:{time.second}</span></div>
+    </div>
+  );
+}
+
+export default function Func() {
+  const mobile = useMainStore((state) => state.mobileFuncState);
+  const musicRevision = useSiteContentStore((state) => state.snapshot.sectionRevisions.music);
+
+  return (
     <div className={`function${mobile ? " mobile" : ""}`}>
       <div className="function-row">
-        <div className="function-column function-music"><div className="function-card"><Music key={`${musicRevision}:${preferencesRevision}`} /></div></div>
+        <div className="function-column function-music"><div className="function-card"><Music key={musicRevision} /></div></div>
         <div className="function-column function-info">
           <div className="function-card function-summary cards">
-            <div className="time">
-              <div className="date">{dateText}</div>
-              <div className="lunar-date"><span>{calendar.lunar}</span><span aria-hidden="true">&nbsp;·&nbsp;</span><span>{calendar.weekday}</span></div>
-              <div className="text"><span>{time.hour}:{time.minute}:{time.second}</span></div>
-            </div>
+            <ClockDisplay />
             <Weather />
           </div>
         </div>

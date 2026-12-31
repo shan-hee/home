@@ -8,7 +8,7 @@ import type { PagesContext } from "../../lib/types";
 export const onRequestGet = async (context: PagesContext) => {
   const requestId = getRequestId(context.request);
   try {
-    await requireOwnerSession(context.request, context.env);
+    await requireOwnerSession(context.request, context.env, context.waitUntil);
     const params = new URL(context.request.url).searchParams;
     const server = params.get("server")?.trim() || "";
     const type = params.get("type")?.trim() || "";

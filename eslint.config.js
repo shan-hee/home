@@ -5,11 +5,11 @@ import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 
 export default tseslint.config(
-  { ignores: ["dist/**", "node_modules/**"] },
+  { ignores: ["dist/**", "node_modules/**", ".tmp/**", ".wrangler/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ["src/**/*.{ts,tsx}", "vite.config.ts", "uno.config.ts"],
+    files: ["src/**/*.{ts,tsx}", "vite.config.ts"],
     plugins: {
       "react-hooks": reactHooks,
       "react-refresh": reactRefresh,
@@ -29,6 +29,13 @@ export default tseslint.config(
     languageOptions: {
       globals: { ...globals.serviceworker },
       parserOptions: { parser: tseslint.parser, sourceType: "module" },
+    },
+  },
+  {
+    files: ["scripts/**/*.mjs"],
+    languageOptions: {
+      globals: { ...globals.node },
+      parserOptions: { sourceType: "module" },
     },
   },
 );

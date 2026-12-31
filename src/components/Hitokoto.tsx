@@ -10,19 +10,30 @@ export default function Hitokoto() {
   const revision = useSiteContentStore((state) => state.snapshot.sectionRevisions.hitokoto);
   const fallbackText = config.mode === "fixed" ? config.fixedText || config.fallbackText : config.fallbackText;
   const fallbackFrom = config.mode === "fixed" ? config.fixedFrom || config.fallbackFrom : config.fallbackFrom;
-  const [data, setData] = useState({ text: fallbackText, from: fallbackFrom });
+  const [remote, setRemote] = useState<{ revision: number; text: string; from: string } | null>(null);
+
   useEffect(() => {
-    setData({ text: fallbackText, from: fallbackFrom });
     if (config.mode === "fixed") return;
-    let active = true;
-    void getHitokoto(revision)
-      .then((result) => active && setData({ text: result.hitokoto, from: result.from }))
+    const controller = new AbortController();
+    void getHitokoto(revision, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setRemote({ revision, text: result.hitokoto, from: result.from });
+        }
+      })
       .catch(() => {
-        toast.error("一言获取失败");
-        if (active) setData({ text: fallbackText, from: fallbackFrom });
+        if (!controller.signal.aborted) {
+          toast.error("一言获取失败");
+          setRemote(null);
+        }
       });
-    return () => { active = false; };
-  }, [config.mode, fallbackFrom, fallbackText, revision]);
+    return () => controller.abort();
+  }, [config.mode, revision]);
+
+  const data = config.mode === "remote" && remote?.revision === revision
+    ? { text: remote.text, from: remote.from }
+    : { text: fallbackText, from: fallbackFrom };
+
   return (
     <div className="hitokoto cards">
       <Quote className="quote-icon quote-start" size={18} aria-hidden="true" />

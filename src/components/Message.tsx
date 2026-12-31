@@ -1,13 +1,17 @@
 import type { KeyboardEvent } from "react";
 import Hitokoto from "@/components/Hitokoto";
-import { useMainStore } from "@/store";
+import { useMainStore } from "@/stores/main";
 import { useSiteContentStore } from "@/stores/siteContent";
 import { toast } from "@/ui/toast";
 import "@/components/Message.scss";
 
-const displayUrl = (value: string) => {
-  const hostname = value.replace(/^(https?:\/\/)/, "").split("/")[0]?.split(":")[0] || "imsyy.top";
-  return hostname.split(".");
+const splitDisplayTitle = (value: string, isDomain: boolean): [string, string] => {
+  const normalized = value.trim();
+  if (!normalized) return ["Home", ""];
+  if (!isDomain) return [normalized, ""];
+  const hostname = normalized.replace(/^(https?:\/\/)/, "").split("/")[0]?.split(":")[0] || "ajjj.de";
+  const parts = hostname.split(".").filter(Boolean);
+  return [parts[0] || "Home", parts.slice(1).join(".")];
 };
 
 interface Props { onOpenOwnerPanel: () => void }
@@ -18,7 +22,11 @@ export default function Message({ onOpenOwnerPanel }: Props) {
   const boxOpenState = useMainStore((state) => state.boxOpenState);
   const patch = useMainStore((state) => state.patch);
   const profile = useSiteContentStore((state) => state.snapshot.sections.profile);
-  const siteUrl = displayUrl(msgNameShow ? profile.mainName || profile.siteUrl : profile.siteUrl);
+  const useMainName = msgNameShow && Boolean(profile.mainName.trim());
+  const [titleMain, titleSuffix] = splitDisplayTitle(
+    useMainName ? profile.mainName : profile.siteUrl,
+    !useMainName,
+  );
   const changeBox = () => {
     if ((innerWidth ?? 0) >= 721) patch({ boxOpenState: !boxOpenState });
     else toast.info("当前显示分辨率不足以打开拓展盒子啦qwq");
@@ -32,11 +40,11 @@ export default function Message({ onOpenOwnerPanel }: Props) {
   return (
     <div className="message">
       <div className="logo">
-        <img className="logo-img" src={profile.mainLogo} alt="logo" />
-        <div className={`name${siteUrl[0]!.length >= 6 ? " long" : ""}`}>
+        <img className="logo-img" src={profile.mainLogo} alt="logo" width={120} height={120} />
+        <div className="name">
           <span className="site-address text-truncate-ellipsis">
-            <span className="bg">{siteUrl[0]}</span>
-            <span className="sm">.{siteUrl[1]}</span>
+            <span className="bg">{titleMain}</span>
+            {titleSuffix && <span className="sm">.{titleSuffix}</span>}
           </span>
           <button type="button" className="owner-entry" aria-label="打开所有者设置" title="编辑站点" onClick={onOpenOwnerPanel}>
             <svg className="owner-entry-icon" viewBox="0 0 48 48" aria-hidden="true">

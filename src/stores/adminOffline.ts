@@ -88,8 +88,15 @@ export const useAdminOfflineStore = create<AdminOfflineStore>((set, get) => ({
     };
   },
   refreshCounts: async () => {
-    const records = await listAdminMutations();
-    set({ pendingCount: records.filter((item) => item.status === "pending").length, conflictCount: records.filter((item) => item.status === "conflict").length });
+    try {
+      const records = await listAdminMutations();
+      set({
+        pendingCount: records.filter((item) => item.status === "pending").length,
+        conflictCount: records.filter((item) => item.status === "conflict").length,
+      });
+    } catch {
+      set({ pendingCount: 0, conflictCount: 0 });
+    }
   },
   saveDraft: async (section, baseRevision, baseContent, editedContent) => {
     await writeAdminDraft({ section, baseRevision, baseContent: structuredClone(baseContent), editedContent: structuredClone(editedContent), updatedAt: new Date().toISOString() });
@@ -98,6 +105,7 @@ export const useAdminOfflineStore = create<AdminOfflineStore>((set, get) => ({
   discardDraft: async (section) => { await deleteAdminDraft(section); },
   discardSection: async (section) => { await deleteAdminSectionState(section); await get().refreshCounts(); },
   saveSection: async (section, baseRevision, baseContent, content) => {
+    get().initialize();
     const mutation: AdminMutation = {
       mutationId: crypto.randomUUID(), section, baseRevision,
       baseContent: structuredClone(baseContent), content: structuredClone(content),
@@ -133,7 +141,14 @@ export const useAdminOfflineStore = create<AdminOfflineStore>((set, get) => ({
     }
   },
   flush: async () => {
-    if (get().flushing || useAuthStore.getState().status !== "authenticated") return;
+    if (get().flushing) return;
+    let authStatus = useAuthStore.getState().status;
+    if (authStatus === "offline-owner") {
+      if (!navigator.onLine) return;
+      await useAuthStore.getState().checkSession();
+      authStatus = useAuthStore.getState().status;
+    }
+    if (authStatus !== "authenticated") return;
     set({ flushing: true });
     let changed = false;
     try {

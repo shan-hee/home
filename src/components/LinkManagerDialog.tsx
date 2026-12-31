@@ -83,16 +83,17 @@ interface BaseProps {
 interface SiteProps extends BaseProps {
   kind: "site";
   initial: SiteLinkConfig | null;
-  onSave: (value: SiteLinkConfig) => void;
+  onSave: (value: SiteLinkConfig) => Promise<boolean> | boolean | void;
 }
 
 interface SocialProps extends BaseProps {
   kind: "social";
   initial: SocialLinkConfig | null;
-  onSave: (value: SocialLinkConfig) => void;
+  onSave: (value: SocialLinkConfig) => Promise<boolean> | boolean | void;
 }
 
 type Props = SiteProps | SocialProps;
+type BodyProps = Omit<SiteProps, "open"> | Omit<SocialProps, "open">;
 
 const defaultSite: SiteLinkConfig = {
   name: "",
@@ -108,10 +109,10 @@ const defaultSocial: SocialLinkConfig = {
   url: "https://",
 };
 
-export default function LinkManagerDialog(props: Props) {
-  const { open, saving, onClose, onDelete } = props;
-  const [siteDraft, setSiteDraft] = useState<SiteLinkConfig>(defaultSite);
-  const [socialDraft, setSocialDraft] = useState<SocialLinkConfig>(defaultSocial);
+function LinkManagerDialogBody(props: BodyProps) {
+  const { saving, onClose, onDelete } = props;
+  const [siteDraft, setSiteDraft] = useState<SiteLinkConfig>(() => structuredClone(props.kind === "site" ? (props.initial || defaultSite) : defaultSite));
+  const [socialDraft, setSocialDraft] = useState<SocialLinkConfig>(() => structuredClone(props.kind === "social" ? (props.initial || defaultSocial) : defaultSocial));
   const [faviconOptions, setFaviconOptions] = useState<FaviconCandidate[]>([]);
   const [loadedFavicons, setLoadedFavicons] = useState<string[]>([]);
   const [failedFavicons, setFailedFavicons] = useState<string[]>([]);
@@ -119,38 +120,27 @@ export default function LinkManagerDialog(props: Props) {
   const [selectedFavicon, setSelectedFavicon] = useState<FaviconCandidate | null>(null);
   const [importingFavicon, setImportingFavicon] = useState(false);
   const importedAssetIds = useRef(new Set<string>());
+
   useEffect(() => {
-    if (!open) return;
-    if (props.kind === "site") {
-      setSiteDraft(structuredClone(props.initial || defaultSite));
-      setFaviconOptions([]);
-      setLoadedFavicons([]);
-      setFailedFavicons([]);
-      setFaviconRequest(0);
-      setSelectedFavicon(null);
-      setImportingFavicon(false);
-      importedAssetIds.current.clear();
-    }
-    else setSocialDraft(structuredClone(props.initial || defaultSocial));
-  }, [open, props.kind, props.initial]);
+    const assetIds = importedAssetIds.current;
+    return () => {
+      if (assetIds.size === 0) return;
+      const ids = [...assetIds];
+      assetIds.clear();
+      ids.forEach((id) => {
+        void requestJson(`/api/admin/assets/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => undefined);
+      });
+    };
+  }, []);
+
   useEffect(() => {
-    if (open || importedAssetIds.current.size === 0) return;
-    const ids = [...importedAssetIds.current];
-    importedAssetIds.current.clear();
-    ids.forEach((id) => {
-      void requestJson(`/api/admin/assets/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => undefined);
-    });
-  }, [open]);
-  useEffect(() => {
-    if (!open) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !saving && !importingFavicon) onClose();
     };
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [importingFavicon, open, saving, onClose]);
+  }, [importingFavicon, saving, onClose]);
 
-  if (!open) return null;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (props.kind === "site") {
@@ -177,7 +167,10 @@ export default function LinkManagerDialog(props: Props) {
           };
           setSiteDraft(assetDraft);
           setSelectedFavicon(null);
-          props.onSave(assetDraft);
+          const saved = await props.onSave(assetDraft);
+          if (saved !== false) {
+            importedAssetIds.current.delete(result.asset.id);
+          }
         } catch (reason) {
           toast.error(reason instanceof Error ? reason.message : "网站图标存储失败");
         } finally {
@@ -194,7 +187,10 @@ export default function LinkManagerDialog(props: Props) {
       } else if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(draft.iconValue)) {
         return toast.error("请选择并存储有效的网站图标");
       }
-      props.onSave(draft);
+      const saved = await props.onSave(draft);
+      if (saved !== false && draft.iconMode === "asset") {
+        importedAssetIds.current.delete(draft.iconValue);
+      }
       return;
     }
     const draft = {
@@ -206,7 +202,7 @@ export default function LinkManagerDialog(props: Props) {
     if (!draft.name) return toast.error("请填写社交方式名称");
     if (!safeUrl(draft.url, ["https:", "mailto:"])) return toast.error("请填写 HTTPS 或 mailto 地址");
     if (!ICON_CODE_PATTERN.test(draft.icon)) return toast.error("图标代码格式应类似 ri:github-fill");
-    props.onSave(draft);
+    await props.onSave(draft);
   };
 
   const loadFavicons = () => {
@@ -243,7 +239,7 @@ export default function LinkManagerDialog(props: Props) {
           <div><span className="manager-mark"><Plus theme="outline" size={18} /></span><h2 id="link-manager-title">{props.initial ? "编辑" : "添加"}{props.kind === "site" ? "网站" : "社交方式"}</h2></div>
           <button type="button" aria-label="关闭" disabled={saving || Boolean(importingFavicon)} onClick={onClose}><CloseSmall theme="outline" size={24} /></button>
         </header>
-        <form onSubmit={submit}>
+        <form onSubmit={(event) => void submit(event)}>
           {props.kind === "site" ? <>
             <div className="manager-preview">
               <span className="preview-icon cards" style={{ color: siteDraft.iconColor }}>
@@ -295,4 +291,13 @@ export default function LinkManagerDialog(props: Props) {
     </div>,
     document.body,
   );
+}
+
+export default function LinkManagerDialog(props: Props) {
+  if (!props.open) return null;
+  const dialogKey = `${props.kind}:${props.initial ? JSON.stringify(props.initial) : "new"}`;
+  if (props.kind === "site") {
+    return <LinkManagerDialogBody key={dialogKey} kind="site" initial={props.initial} saving={props.saving} onClose={props.onClose} onSave={props.onSave} onDelete={props.onDelete} />;
+  }
+  return <LinkManagerDialogBody key={dialogKey} kind="social" initial={props.initial} saving={props.saving} onClose={props.onClose} onSave={props.onSave} onDelete={props.onDelete} />;
 }

@@ -7,6 +7,7 @@ export interface PlaylistItem {
   url: string;
   cover: string;
   lrc: string;
+  resolveToken?: string;
 }
 
 export interface MusicPlaylistSummary {
@@ -35,7 +36,8 @@ const isPlaylistItem = (value: unknown): value is PlaylistItem => {
     && typeof item.artist === "string"
     && typeof item.url === "string"
     && typeof item.cover === "string"
-    && typeof item.lrc === "string";
+    && typeof item.lrc === "string"
+    && (item.resolveToken === undefined || typeof item.resolveToken === "string");
 };
 
 const isMusicPlaylistSummary = (value: unknown): value is MusicPlaylistSummary => {
@@ -70,8 +72,14 @@ export const getMusicCatalog = async (revision: number, playlistId = ""): Promis
   return value as MusicCatalog;
 };
 
-export const resolveNeteasePlaybackUrl = async (id: string, signal?: AbortSignal): Promise<string> => {
-  const payload = await requestJson<unknown>(`/api/music/resolve?id=${encodeURIComponent(id)}`, { signal });
+export const resolveNeteasePlaybackUrl = async (
+  id: string,
+  resolveToken?: string,
+  signal?: AbortSignal,
+): Promise<string> => {
+  const params = new URLSearchParams({ id });
+  if (resolveToken) params.set("token", resolveToken);
+  const payload = await requestJson<unknown>(`/api/music/resolve?${params}`, { signal });
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
     throw new Error("音乐解析响应格式无效");
   }
@@ -94,8 +102,11 @@ export const resolveNeteaseLyrics = async (id: string, signal?: AbortSignal): Pr
   return { lrc, yrc };
 };
 
-export const getHitokoto = async (revision: number) => {
-  const response = await fetch(`/api/hitokoto?revision=${revision}`, { headers: { accept: "application/json" } });
+export const getHitokoto = async (revision: number, signal?: AbortSignal) => {
+  const response = await fetch(`/api/hitokoto?revision=${revision}`, {
+    headers: { accept: "application/json" },
+    signal,
+  });
   if (!response.ok) throw new Error(`一言接口返回 ${response.status}`);
-  return await response.json();
+  return await response.json() as { hitokoto: string; from: string };
 };

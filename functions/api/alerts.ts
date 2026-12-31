@@ -1,5 +1,6 @@
+import { apiResponse, ApiError, errorResponse, getRequestId } from "../lib/api";
 import { cacheCoordinate, cachedResponse } from "../lib/cache";
-import { fetchJson, jsonResponse } from "../lib/http";
+import { fetchJson } from "../lib/http";
 
 interface Environment {
   QWEATHER_API_KEY?: string;
@@ -34,29 +35,37 @@ const coordinate = (value: string | null, min: number, max: number) => {
   return Number.isFinite(number) && number >= min && number <= max ? number : null;
 };
 
+const normalizeQWeatherHost = (rawHost: string | undefined) => {
+  const value = (rawHost || "devapi.qweather.com").trim();
+  const withoutScheme = value.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+  return withoutScheme || "devapi.qweather.com";
+};
+
 export const onRequestGet = async (context: PagesContext) => {
   const { request, env } = context;
-  if (!env.QWEATHER_API_KEY) {
-    return jsonResponse({ alerts: [], configured: false }, {}, "public, max-age=300");
+  const requestId = getRequestId(request);
+  const apiKey = env.QWEATHER_API_KEY?.trim() || "";
+  if (!apiKey) {
+    return apiResponse({ alerts: [], configured: false }, requestId, {}, "public, max-age=300");
   }
 
   const url = new URL(request.url);
   const latitude = coordinate(url.searchParams.get("latitude"), -90, 90);
   const longitude = coordinate(url.searchParams.get("longitude"), -180, 180);
   if (latitude === null || longitude === null) {
-    return jsonResponse({ error: "缺少有效坐标" }, { status: 400 });
+    return errorResponse(new ApiError(400, "ALERTS_LOCATION_INVALID", "缺少有效坐标"), requestId);
   }
 
   try {
     const cacheUrl = new URL(
-      `/__edge-cache/alerts?latitude=${cacheCoordinate(latitude)}&longitude=${cacheCoordinate(longitude)}`,
+      `/__edge-cache/alerts-v2?latitude=${cacheCoordinate(latitude)}&longitude=${cacheCoordinate(longitude)}`,
       request.url,
     ).toString();
     return await cachedResponse(cacheUrl, 300, context, async () => {
-      const host = env.QWEATHER_API_HOST?.trim() || "devapi.qweather.com";
+      const host = normalizeQWeatherHost(env.QWEATHER_API_HOST);
       const params = new URLSearchParams({
         location: `${longitude.toFixed(2)},${latitude.toFixed(2)}`,
-        key: env.QWEATHER_API_KEY!,
+        key: apiKey,
         lang: "zh",
       });
       const payload = await fetchJson<QWeatherResponse>(`https://${host}/v7/warning/now?${params}`);
@@ -71,10 +80,10 @@ export const onRequestGet = async (context: PagesContext) => {
         startAt: warning.startTime || null,
         endAt: warning.endTime || null,
       }));
-      return jsonResponse({ alerts, configured: true }, {}, "public, max-age=300");
+      return apiResponse({ alerts, configured: true }, requestId, {}, "public, max-age=300");
     });
   } catch (error) {
     console.error("可选天气预警请求失败：", error);
-    return jsonResponse({ alerts: [], configured: true });
+    return apiResponse({ alerts: [], configured: true }, requestId, {}, "no-store");
   }
 };

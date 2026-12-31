@@ -35,43 +35,69 @@ export default function OwnerPanel({ onClose }: { onClose: () => void }) {
   const [submitting, setSubmitting] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (!authenticated && status !== "checking") window.setTimeout(() => input.current?.focus()); }, [authenticated, status]);
+  const focusTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!authenticated && status !== "checking") {
+      focusTimer.current = window.setTimeout(() => {
+        focusTimer.current = null;
+        input.current?.focus();
+      });
+    }
+    return () => {
+      if (focusTimer.current !== null) {
+        window.clearTimeout(focusTimer.current);
+        focusTimer.current = null;
+      }
+    };
+  }, [authenticated, status]);
+
   const login = async (event: FormEvent) => {
     event.preventDefault(); if (!password || submitting) return; setSubmitting(true); setError("");
     try { await loginAction(password); setPassword(""); }
-    catch (reason) { setPassword(""); setError(reason instanceof ApiClientError ? reason.message : "登录服务暂时不可用"); window.setTimeout(() => input.current?.focus()); }
+    catch (reason) {
+      setPassword("");
+      setError(reason instanceof ApiClientError ? reason.message : "登录服务暂时不可用");
+      if (focusTimer.current !== null) window.clearTimeout(focusTimer.current);
+      focusTimer.current = window.setTimeout(() => {
+        focusTimer.current = null;
+        input.current?.focus();
+      });
+    }
     finally { setSubmitting(false); }
   };
+
   const logout = async () => {
     if (loggingOut) return; setLoggingOut(true);
     try { await logoutAction(); setTab("general"); setContentTab("general"); }
     catch (reason) { setError(reason instanceof ApiClientError ? reason.message : "退出失败，请稍后再试"); }
     finally { setLoggingOut(false); }
   };
+
   if (!authenticated) {
-    return <section className="owner-panel cards is-login" aria-live="polite">
+    return <section className="owner-panel cards is-login">
       <header className="panel-header">
         <button type="button" className="icon-button" aria-label="返回主页内容" onClick={onClose}><BackOne theme="outline" size="22" /></button>
         <span>管理员登录</span>
         <span className="header-spacer" aria-hidden="true" />
       </header>
-      {status === "checking" ? <div className="panel-state">正在确认登录状态…</div> : <form className="login-form" onSubmit={(event) => void login(event)}>
+      {status === "checking" ? <div className="panel-state" aria-live="polite">正在确认登录状态…</div> : <form className="login-form" onSubmit={(event) => void login(event)}>
         <div className={`password-control${error ? " invalid" : ""}`}>
           <input id="owner-password" ref={input} value={password} type="password" autoComplete="off" placeholder="请输入密码" aria-label="管理员密码" disabled={submitting} aria-invalid={Boolean(error)} aria-describedby={error ? "owner-login-error" : undefined} onChange={(event) => { setPassword(event.target.value); if (event.target.value) setError(""); }} />
           <button type="submit" aria-label="登录" disabled={submitting || !password}><ArrowRight theme="outline" size="21" /></button>
         </div>
-        <p id="owner-login-error" className="login-error">{error}</p>
+        <p id="owner-login-error" className="login-error" role="alert" aria-live="polite">{error}</p>
       </form>}
     </section>;
   }
 
   const activeTab = tabs.find((item) => item.key === tab)!;
-  return <section className="owner-panel cards" aria-live="polite">
+  return <section className="owner-panel cards">
     <div className="owner-shell">
       <aside className="settings-sidebar">
         <div className="sidebar-heading">
           <strong>设置</strong>
-          <div className="session-summary">
+          <div className="session-summary" aria-live="polite">
             <Sync theme="outline" size="18" />
             <span><strong>{offlineOwner ? "离线编辑模式" : getAdminOfflineLabel({ flushing, pendingCount, conflictCount })}</strong><small>{device?.name || "当前设备"}</small></span>
           </div>

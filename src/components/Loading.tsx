@@ -1,12 +1,24 @@
-import { useMainStore } from "@/store";
+import { useEffect, useState } from "react";
+import { useMainStore } from "@/stores/main";
 import { useSiteContentStore } from "@/stores/siteContent";
 import "@/components/Loading.scss";
 
 export default function Loading() {
   const loaded = useMainStore((state) => state.imgLoadStatus);
   const siteName = useSiteContentStore((state) => state.snapshot.sections.profile.siteName);
+  const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    if (!loaded) return;
+    const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1400;
+    const timer = window.setTimeout(() => setDismissed(true), delay);
+    return () => window.clearTimeout(timer);
+  }, [loaded]);
+
+  if (dismissed) return null;
+
   return (
-    <div id="loader-wrapper" className={loaded ? "loaded" : undefined}>
+    <div id="loader-wrapper" className={loaded ? "loaded" : undefined} aria-hidden={loaded || undefined}>
       <div className="loader">
         <div className="loader-circle" />
         <div className="loader-text">

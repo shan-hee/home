@@ -22,6 +22,7 @@ export interface D1Database {
 
 export interface R2ObjectBody {
   body: ReadableStream;
+  size: number;
   httpEtag: string;
   httpMetadata?: {
     contentType?: string;

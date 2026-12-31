@@ -26,10 +26,6 @@ const initialState: MainState = {
   playerOrder: playerPreferences?.playerOrder ?? "shuffle",
   playerCurrentTime: 0,
   playerDuration: 0,
-  showFirefly: false,
-  showSnowfall: false,
-  showLantern: false,
-  showMeteor: false,
 };
 
 interface MainActions {

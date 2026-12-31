@@ -8,6 +8,7 @@
 
   &:hover,
   &:focus-within,
+  &.is-open,
   &.is-pinned {
     .theme-options {
       width: 148px;
@@ -48,10 +49,14 @@
   cursor: pointer;
   transition: opacity 0.2s ease, transform 0.2s ease;
 
-  &:hover,
+  &:hover {
+    opacity: 0.72;
+  }
+
   &:focus-visible {
-    opacity: 0.18;
-    outline: none;
+    opacity: 0.92;
+    outline: 2px solid rgba(from currentColor r g b / 0.55);
+    outline-offset: -2px;
   }
 
   &:active {
@@ -118,6 +123,7 @@
 
     &:hover,
     &:focus-within,
+    &.is-open,
     &.is-pinned {
       .theme-options {
         width: 142px;
@@ -132,6 +138,7 @@
 
   .theme-switcher:hover,
   .theme-switcher:focus-within,
+  .theme-switcher.is-open,
   .theme-switcher.is-pinned {
     .effect-options { height: 178px; }
   }

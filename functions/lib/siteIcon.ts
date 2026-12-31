@@ -16,12 +16,30 @@ const hasBytes = (bytes: Uint8Array, expected: readonly number[]) => (
   bytes.length >= expected.length && expected.every((value, index) => bytes[index] === value)
 );
 
+export const isAvifImage = (bytes: Uint8Array) => {
+  if (bytes.length < 16 || decoder.decode(bytes.slice(4, 8)) !== "ftyp") return false;
+  const declaredSize = (
+    ((bytes[0] ?? 0) << 24)
+    | ((bytes[1] ?? 0) << 16)
+    | ((bytes[2] ?? 0) << 8)
+    | (bytes[3] ?? 0)
+  ) >>> 0;
+  const boxEnd = declaredSize >= 16 ? Math.min(declaredSize, bytes.length) : Math.min(32, bytes.length);
+  const majorBrand = decoder.decode(bytes.slice(8, 12));
+  if (majorBrand === "avif" || majorBrand === "avis") return true;
+  for (let offset = 16; offset + 4 <= boxEnd; offset += 4) {
+    const brand = decoder.decode(bytes.slice(offset, offset + 4));
+    if (brand === "avif" || brand === "avis") return true;
+  }
+  return false;
+};
+
 const svgText = (bytes: Uint8Array) => decoder.decode(bytes).replace(/^\uFEFF/, "");
 
 const hasSvgRoot = (value: string) => {
   const start = value
     .trimStart()
-    .replace(/^<\?xml[\s\S]*?\?>\s*/i, "")
+    .replace(/^<\?xml(?![-a-z])[\s\S]*?\?>\s*/i, "")
     .replace(/^(?:<!--[\s\S]*?-->\s*)*/i, "");
   return /^<svg(?:\s|>)/i.test(start);
 };
@@ -33,25 +51,15 @@ const validateSvg = (bytes: Uint8Array) => {
     value.includes("\u0000")
     || /<!DOCTYPE\b/i.test(value)
     || /<!ENTITY\b/i.test(value)
-    || /<(?:[a-z0-9_-]+:)?(?:script|foreignObject|iframe|object|embed|link|meta|base|form|input|button|textarea|select)(?:\s|>)/i.test(value)
+    || /<\?xml-stylesheet\b/i.test(value)
+    || /<(?:[a-z0-9_-]+:)?(?:script|style|foreignObject|iframe|object|embed|link|meta|base|form|input|button|textarea|select|set|animate|animateTransform|animateMotion|animateColor|handler)(?:\s|>|\/)/i.test(value)
     || /\s(?:(?:[a-z0-9_-]+:)?on[a-z][a-z0-9_-]*|xml:base)\s*=/i.test(value)
-    || /(?:javascript|vbscript)\s*:/i.test(value)
+    || /(?:javascript|vbscript|data)\s*:/i.test(value)
     || /(?:@import|expression)\s*[\s(]/i.test(value)
     || /\b(?:href|xlink:href)\s*=\s*(?!["']\s*#)/i.test(value)
     || /\burl\s*\(\s*(?!(?:#|["']\s*#))/i.test(value)
   ) {
     throw new ApiError(415, "SITE_ICON_SVG_UNSAFE", "SVG 图标包含不安全内容");
-  }
-
-  for (const match of value.matchAll(/\b(?:href|xlink:href)\s*=\s*(["'])([\s\S]*?)\1/gi)) {
-    if (!match[2].trim().startsWith("#")) {
-      throw new ApiError(415, "SITE_ICON_SVG_EXTERNAL_REFERENCE", "SVG 图标不能引用外部资源");
-    }
-  }
-  for (const match of value.matchAll(/\burl\s*\(\s*(["']?)([\s\S]*?)\1\s*\)/gi)) {
-    if (!match[2].trim().startsWith("#")) {
-      throw new ApiError(415, "SITE_ICON_SVG_EXTERNAL_REFERENCE", "SVG 图标不能引用外部资源");
-    }
   }
 };
 
@@ -62,16 +70,13 @@ const detectFormat = (bytes: Uint8Array): Pick<SiteIconFile, "extension" | "mime
   if (bytes.length >= 12 && decoder.decode(bytes.slice(0, 4)) === "RIFF" && decoder.decode(bytes.slice(8, 12)) === "WEBP") {
     return { extension: "webp", mimeType: "image/webp" };
   }
-  if (bytes.length >= 16 && decoder.decode(bytes.slice(4, 8)) === "ftyp") {
-    const brands = decoder.decode(bytes.slice(8, 32));
-    if (brands.includes("avif") || brands.includes("avis")) return { extension: "avif", mimeType: "image/avif" };
-  }
+  if (isAvifImage(bytes)) return { extension: "avif", mimeType: "image/avif" };
   if (hasSvgRoot(svgText(bytes))) return { extension: "svg", mimeType: "image/svg+xml" };
   return null;
 };
 
 const blockedHostname = (hostname: string) => {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
   if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
   if (host.includes(":")) return true;
   const octets = host.split(".").map(Number);
@@ -115,6 +120,15 @@ const parseIconUrl = (value: unknown) => {
   return icon;
 };
 
+const isTrustedInitialIconUrl = (site: URL, icon: URL) => {
+  const siteHost = site.hostname.toLowerCase().replace(/\.+$/, "");
+  const iconHost = icon.hostname.toLowerCase().replace(/\.+$/, "");
+  if (iconHost === siteHost) return true;
+  if (iconHost === "www.google.com" && icon.pathname === "/s2/favicons") return true;
+  if (iconHost === "icons.duckduckgo.com" && icon.pathname.startsWith("/ip3/")) return true;
+  return false;
+};
+
 const readLimitedBody = async (response: Response) => {
   const declared = Number(response.headers.get("content-length") || 0);
   if (Number.isFinite(declared) && declared > MAX_ICON_BYTES) {
@@ -129,7 +143,10 @@ const readLimitedBody = async (response: Response) => {
       const { done, value } = await reader.read();
       if (done) break;
       total += value.byteLength;
-      if (total > MAX_ICON_BYTES) throw new ApiError(413, "SITE_ICON_TOO_LARGE", "网站图标不能超过 512KB");
+      if (total > MAX_ICON_BYTES) {
+        await reader.cancel();
+        throw new ApiError(413, "SITE_ICON_TOO_LARGE", "网站图标不能超过 512KB");
+      }
       chunks.push(value);
     }
   } finally {
@@ -148,8 +165,11 @@ const hashBytes = async (bytes: Uint8Array) => {
 };
 
 export const fetchSiteIcon = async (siteValue: unknown, iconValue: unknown): Promise<SiteIconFile> => {
-  parseSiteUrl(siteValue);
+  const site = parseSiteUrl(siteValue);
   let icon = parseIconUrl(iconValue);
+  if (!isTrustedInitialIconUrl(site, icon)) {
+    throw new ApiError(400, "SITE_ICON_URL_INVALID", "图标地址不受信任");
+  }
 
   for (let redirect = 0; redirect <= MAX_REDIRECTS; redirect += 1) {
     const controller = new AbortController();
@@ -162,11 +182,16 @@ export const fetchSiteIcon = async (siteValue: unknown, iconValue: unknown): Pro
       });
 
       if ([301, 302, 303, 307, 308].includes(response.status)) {
+        await response.body?.cancel();
         if (redirect === MAX_REDIRECTS) throw new ApiError(502, "SITE_ICON_REDIRECT_LIMIT", "网站图标重定向次数过多");
         const location = response.headers.get("location");
         if (!location) throw new ApiError(502, "SITE_ICON_REDIRECT_INVALID", "网站图标重定向无效");
         icon = parseIconUrl(new URL(location, icon).toString());
         continue;
+      }
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new ApiError(502, "SITE_ICON_FETCH_FAILED", "网站图标获取失败");
       }
       const bytes = Uint8Array.from(await readLimitedBody(response));
       const format = detectFormat(bytes);

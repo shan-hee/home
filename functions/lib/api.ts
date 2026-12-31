@@ -1,5 +1,7 @@
 import { jsonResponse } from "./http";
 
+const decoder = new TextDecoder();
+
 export class ApiError extends Error {
   readonly code: string;
   readonly status: number;
@@ -46,6 +48,34 @@ export const errorResponse = (error: unknown, requestId: string) => {
   }, requestId, { status: 500 });
 };
 
+const readBodyTextWithinLimit = async (request: Request, maxBytes: number) => {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new ApiError(413, "REQUEST_TOO_LARGE", "请求内容过大");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return decoder.decode(bytes);
+};
+
 export const parseJsonBody = async <Body>(request: Request, maxBytes = 4096): Promise<Body> => {
   const contentType = request.headers.get("content-type")?.toLowerCase() || "";
   if (!contentType.includes("application/json")) {
@@ -57,10 +87,7 @@ export const parseJsonBody = async <Body>(request: Request, maxBytes = 4096): Pr
     throw new ApiError(413, "REQUEST_TOO_LARGE", "请求内容过大");
   }
 
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > maxBytes) {
-    throw new ApiError(413, "REQUEST_TOO_LARGE", "请求内容过大");
-  }
+  const text = await readBodyTextWithinLimit(request, maxBytes);
 
   try {
     return JSON.parse(text) as Body;
