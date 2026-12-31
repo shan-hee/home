@@ -31,14 +31,14 @@
     }
 
     &.current {
-      filter: blur(0) brightness(1);
+      filter: blur(var(--wallpaper-blur, 0px)) brightness(1);
       opacity: 1;
-      transform: scale(1);
+      transform: scale(var(--wallpaper-scale, 1));
 
       &.blur-out {
         filter: blur(24px) brightness(0.5);
         opacity: 0;
-        transform: scale(1.04);
+        transform: scale(1.06);
       }
     }
 
@@ -46,12 +46,12 @@
       z-index: 2;
       filter: blur(24px) brightness(0.5);
       opacity: 0;
-      transform: scale(1.04);
+      transform: scale(1.06);
 
       &.blur-in {
-        filter: blur(0) brightness(1);
+        filter: blur(var(--wallpaper-blur, 0px)) brightness(1);
         opacity: 1;
-        transform: scale(1);
+        transform: scale(var(--wallpaper-scale, 1));
       }
     }
   }
@@ -62,14 +62,16 @@
     z-index: 3;
     opacity: 1;
     pointer-events: none;
-    background-image:
-      radial-gradient(rgb(0 0 0 / 0%) 0, rgb(0 0 0 / 50%) 100%),
-      radial-gradient(rgb(0 0 0 / 0%) 33%, rgb(0 0 0 / 30%) 166%);
+    background:
+      linear-gradient(rgb(0 0 0 / var(--wallpaper-overlay-opacity, 0.35)), rgb(0 0 0 / var(--wallpaper-overlay-opacity, 0.35))),
+      radial-gradient(rgb(0 0 0 / 0%) 0, rgb(0 0 0 / 35%) 100%);
+    transition: background 0.3s ease;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cover .bg {
+  .cover .bg,
+  .cover .gray {
     transition: none;
   }
 }

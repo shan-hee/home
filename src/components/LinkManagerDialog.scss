@@ -151,7 +151,15 @@
     grid-template-columns: repeat(3, 1fr);
     gap: 6px;
 
+    &.segmented-two {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
     button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
       padding: 8px;
       border-radius: 7px;
       background: rgba(from currentColor r g b / 0.055);
@@ -159,6 +167,27 @@
 
       &.active { background: rgba(from currentColor r g b / 0.13); opacity: 1; }
       &:disabled { cursor: not-allowed; opacity: 0.3; }
+    }
+  }
+
+  .category-suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+
+    button {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      background: rgba(from currentColor r g b / 0.07);
+      opacity: 0.72;
+
+      &:hover,
+      &.active {
+        background: rgba(from currentColor r g b / 0.18);
+        opacity: 1;
+      }
     }
   }
 

@@ -39,6 +39,22 @@ const isSiteContentSnapshot = (value: unknown): value is SiteContentSnapshot => 
     && typeof sections.preferences?.wallpaperRotationMinutes === "number";
 };
 
+const normalizePublicSnapshot = (raw: SiteContentSnapshot): SiteContentSnapshot => ({
+  ...raw,
+  sectionRevisions: {
+    ...siteContentFallback.sectionRevisions,
+    ...raw.sectionRevisions,
+  },
+  sections: {
+    ...raw.sections,
+    preferences: {
+      ...siteContentFallback.sections.preferences,
+      ...raw.sections.preferences,
+    },
+    countdowns: Array.isArray(raw.sections.countdowns) ? raw.sections.countdowns : [],
+  },
+});
+
 const BOOTSTRAP_TIMEOUT_MS = 5000;
 
 const fetchSnapshot = async (
@@ -58,7 +74,7 @@ const fetchSnapshot = async (
   if (!response.ok) throw new Error(`站点配置返回 ${response.status}`);
   const payload: unknown = await response.json();
   if (!isSiteContentSnapshot(payload)) throw new Error("站点配置格式无效");
-  return payload;
+  return normalizePublicSnapshot(payload);
 };
 
 const applyDocumentMetadata = (snapshot: SiteContentSnapshot) => {
@@ -126,8 +142,9 @@ export const useSiteContentStore = create<SiteContentStore>((set, get) => ({
     }
   },
   replaceSnapshot: (snapshot) => {
-    applyDocumentMetadata(snapshot);
-    set({ snapshot });
+    const normalized = normalizePublicSnapshot(snapshot);
+    applyDocumentMetadata(normalized);
+    set({ snapshot: normalized });
   },
   replaceSection: (section, content, revision, updatedAt) => {
     const current = get().snapshot;

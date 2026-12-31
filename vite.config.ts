@@ -17,7 +17,7 @@ export default defineConfig({
             urlPattern: ({ url }) => url.origin === self.location.origin && url.pathname === "/api/site-config" && !url.search,
             handler: "NetworkFirst",
             options: {
-              cacheName: "site-config-v8",
+              cacheName: "site-config-v9",
               networkTimeoutSeconds: 3,
               expiration: {
                 maxEntries: 1,
@@ -38,7 +38,7 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: ({ url }) => url.origin === self.location.origin && url.pathname === "/api/hitokoto",
+            urlPattern: ({ url }) => url.origin === self.location.origin && url.pathname === "/api/hitokoto" && url.searchParams.get("fresh") !== "1",
             handler: "NetworkFirst",
             options: {
               cacheName: "hitokoto-v2",
@@ -54,7 +54,7 @@ export default defineConfig({
             urlPattern: ({ url }) => url.origin === self.location.origin && url.pathname === "/api/weather",
             handler: "NetworkFirst",
             options: {
-              cacheName: "weather-v2",
+              cacheName: "weather-v4",
               networkTimeoutSeconds: 3,
               expiration: {
                 maxEntries: 12,
@@ -176,6 +176,15 @@ export default defineConfig({
         start_url: "/",
         theme_color: "#424242",
         background_color: "#424242",
+        share_target: {
+          action: "/",
+          method: "GET",
+          params: {
+            title: "share_title",
+            text: "share_text",
+            url: "share_url",
+          },
+        },
         icons: [
           {
             src: "/images/icon/48.png",

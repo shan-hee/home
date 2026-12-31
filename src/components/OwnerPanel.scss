@@ -110,6 +110,16 @@
       white-space: nowrap;
     }
 
+    .dirty-dot {
+      width: 6px;
+      height: 6px;
+      margin-left: auto;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: #f5b942;
+      box-shadow: 0 0 6px rgba(245, 185, 66, 0.7);
+    }
+
     &.active,
     &:hover,
     &:focus-visible {

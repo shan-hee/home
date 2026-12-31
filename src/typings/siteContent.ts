@@ -1,4 +1,5 @@
 export type LinkIconMode = "text" | "icon" | "asset";
+export type SearchEngineId = "google" | "bing" | "baidu" | "duckduckgo" | "github";
 
 export interface SiteProfile {
   siteName: string;
@@ -22,6 +23,7 @@ export interface SiteLinkConfig {
   iconMode: LinkIconMode;
   iconValue: string;
   iconColor: string;
+  category?: string;
 }
 
 export interface SocialLinkConfig {
@@ -52,6 +54,9 @@ export interface SitePreferences {
   playerDefaultVolume: number;
   playerDefaultOrder: "list" | "single" | "shuffle";
   wallpaperRotationMinutes: number;
+  wallpaperOverlayOpacity?: number;
+  wallpaperBlur?: number;
+  defaultSearchEngine?: SearchEngineId;
   weatherLocation: {
     city: string;
     latitude: number;
@@ -68,6 +73,24 @@ export interface HitokotoContentConfig {
   fallbackFrom: string;
 }
 
+export interface CountdownItem {
+  id: string;
+  title: string;
+  targetDate: string;
+  note?: string;
+}
+
+export interface OwnerTodoItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface OwnerNotesConfig {
+  text: string;
+  todos: OwnerTodoItem[];
+}
+
 export interface SiteContentSections {
   profile: SiteProfile;
   siteLinks: SiteLinkConfig[];
@@ -76,7 +99,15 @@ export interface SiteContentSections {
   wallpaper: WallpaperContentConfig;
   preferences: SitePreferences;
   hitokoto: HitokotoContentConfig;
+  countdowns: CountdownItem[];
 }
+
+export interface PrivateContentSections {
+  privateLinks: SiteLinkConfig[];
+  ownerNotes: OwnerNotesConfig;
+}
+
+export type AllContentSections = SiteContentSections & PrivateContentSections;
 
 export interface SiteContentSnapshot {
   schemaVersion: 8;
@@ -85,4 +116,13 @@ export interface SiteContentSnapshot {
   etag: string;
   sectionRevisions: Record<keyof SiteContentSections, number>;
   sections: SiteContentSections;
+}
+
+export interface AdminContentSnapshot {
+  schemaVersion: 8;
+  revision: string;
+  generatedAt: string;
+  etag: string;
+  sectionRevisions: Record<keyof AllContentSections, number>;
+  sections: AllContentSections;
 }

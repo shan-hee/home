@@ -1,4 +1,4 @@
-import { Delete, EditTwo } from "@icon-park/react";
+import { ArrowDown, ArrowUp, Delete, EditTwo, ToTop } from "@icon-park/react";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { ContextMenuPosition } from "@/utils/contextMenuPosition";
@@ -9,10 +9,28 @@ interface ItemContextMenuProps extends ContextMenuPosition {
   onClose: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onMoveToTop?: () => void;
+  onMovePrev?: () => void;
+  onMoveNext?: () => void;
+  canMovePrev?: boolean;
+  canMoveNext?: boolean;
 }
 
-export default function ItemContextMenu({ label, left, top, onClose, onEdit, onDelete }: ItemContextMenuProps) {
+export default function ItemContextMenu({
+  label,
+  left,
+  top,
+  onClose,
+  onEdit,
+  onDelete,
+  onMoveToTop,
+  onMovePrev,
+  onMoveNext,
+  canMovePrev = true,
+  canMoveNext = true,
+}: ItemContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const hasReorderActions = Boolean(onMoveToTop || onMovePrev || onMoveNext);
 
   useEffect(() => {
     const closeOnPointerDown = (event: PointerEvent) => {
@@ -25,7 +43,7 @@ export default function ItemContextMenu({ label, left, top, onClose, onEdit, onD
     document.addEventListener("keydown", closeOnKeyDown);
     window.addEventListener("resize", onClose);
     window.addEventListener("scroll", onClose, true);
-    const focusFrame = window.requestAnimationFrame(() => menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus());
+    const focusFrame = window.requestAnimationFrame(() => menuRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus());
     return () => {
       document.removeEventListener("pointerdown", closeOnPointerDown);
       document.removeEventListener("keydown", closeOnKeyDown);
@@ -37,6 +55,22 @@ export default function ItemContextMenu({ label, left, top, onClose, onEdit, onD
 
   return createPortal(
     <div ref={menuRef} className="item-context-menu" role="menu" aria-label={label} style={{ left, top }} onContextMenu={(event) => event.preventDefault()}>
+      {onMoveToTop && (
+        <button type="button" role="menuitem" disabled={!canMovePrev} onClick={onMoveToTop}>
+          <ToTop theme="outline" size={16} />置顶
+        </button>
+      )}
+      {onMovePrev && (
+        <button type="button" role="menuitem" disabled={!canMovePrev} onClick={onMovePrev}>
+          <ArrowUp theme="outline" size={16} />前移
+        </button>
+      )}
+      {onMoveNext && (
+        <button type="button" role="menuitem" disabled={!canMoveNext} onClick={onMoveNext}>
+          <ArrowDown theme="outline" size={16} />后移
+        </button>
+      )}
+      {hasReorderActions && <div className="menu-divider" role="separator" />}
       <button type="button" role="menuitem" onClick={onEdit}><EditTwo theme="outline" size={17} />编辑</button>
       <button type="button" role="menuitem" className="danger" onClick={onDelete}><Delete theme="outline" size={17} />删除</button>
     </div>,

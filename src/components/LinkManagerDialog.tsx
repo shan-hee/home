@@ -1,4 +1,4 @@
-import { CheckSmall, CloseSmall, Delete, Download, Plus } from "@icon-park/react";
+import { CheckSmall, CloseSmall, Delete, Download, Lock, Plus, Unlock } from "@icon-park/react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import DynamicIcon, { ICON_CODE_PATTERN } from "@/components/DynamicIcon";
@@ -31,6 +31,8 @@ const SOCIAL_ICON_PRESETS = [
 ];
 
 const COLOR_PRESETS = ["#FF4757", "#F09A37", "#2ED573", "#25A7F0", "#5352ED", "#A55EEA", "#525866"];
+
+export type LinkScope = "public" | "private";
 
 interface FaviconCandidate {
   id: string;
@@ -83,7 +85,12 @@ interface BaseProps {
 interface SiteProps extends BaseProps {
   kind: "site";
   initial: SiteLinkConfig | null;
-  onSave: (value: SiteLinkConfig) => Promise<boolean> | boolean | void;
+  isEditing?: boolean;
+  categories?: string[];
+  initialScope?: LinkScope;
+  allowScopeSwitch?: boolean;
+  autoFetchFavicon?: boolean;
+  onSave: (value: SiteLinkConfig, scope?: LinkScope) => Promise<boolean> | boolean | void;
 }
 
 interface SocialProps extends BaseProps {
@@ -113,7 +120,13 @@ function LinkManagerDialogBody(props: BodyProps) {
   const { saving, onClose, onDelete } = props;
   const [siteDraft, setSiteDraft] = useState<SiteLinkConfig>(() => structuredClone(props.kind === "site" ? (props.initial || defaultSite) : defaultSite));
   const [socialDraft, setSocialDraft] = useState<SocialLinkConfig>(() => structuredClone(props.kind === "social" ? (props.initial || defaultSocial) : defaultSocial));
-  const [faviconOptions, setFaviconOptions] = useState<FaviconCandidate[]>([]);
+  const [scope, setScope] = useState<LinkScope>(() => (props.kind === "site" ? (props.initialScope || "public") : "public"));
+  const [faviconOptions, setFaviconOptions] = useState<FaviconCandidate[]>(() => {
+    if (props.kind === "site" && props.autoFetchFavicon && props.initial?.link) {
+      return faviconCandidates(props.initial.link) ?? [];
+    }
+    return [];
+  });
   const [loadedFavicons, setLoadedFavicons] = useState<string[]>([]);
   const [failedFavicons, setFailedFavicons] = useState<string[]>([]);
   const [faviconRequest, setFaviconRequest] = useState(0);
@@ -144,14 +157,18 @@ function LinkManagerDialogBody(props: BodyProps) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (props.kind === "site") {
-      const draft = {
-        ...siteDraft,
+      const category = (siteDraft.category || "").trim();
+      const draft: SiteLinkConfig = {
         name: siteDraft.name.trim(),
         link: siteDraft.link.trim(),
+        iconMode: siteDraft.iconMode,
         iconValue: siteDraft.iconValue.trim(),
+        iconColor: siteDraft.iconColor,
+        ...(category ? { category } : {}),
       };
       if (!draft.name) return toast.error("请填写网站名称");
       if (!safeUrl(draft.link, ["http:", "https:"])) return toast.error("请填写有效的网站地址");
+      if (category.length > 20) return toast.error("分类标签不能超过 20 个字符");
       if (selectedFavicon) {
         setImportingFavicon(true);
         try {
@@ -167,7 +184,7 @@ function LinkManagerDialogBody(props: BodyProps) {
           };
           setSiteDraft(assetDraft);
           setSelectedFavicon(null);
-          const saved = await props.onSave(assetDraft);
+          const saved = await props.onSave(assetDraft, scope);
           if (saved !== false) {
             importedAssetIds.current.delete(result.asset.id);
           }
@@ -187,7 +204,7 @@ function LinkManagerDialogBody(props: BodyProps) {
       } else if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(draft.iconValue)) {
         return toast.error("请选择并存储有效的网站图标");
       }
-      const saved = await props.onSave(draft);
+      const saved = await props.onSave(draft, scope);
       if (saved !== false && draft.iconMode === "asset") {
         importedAssetIds.current.delete(draft.iconValue);
       }
@@ -229,6 +246,7 @@ function LinkManagerDialogBody(props: BodyProps) {
   const faviconsSettled = faviconOptions.length > 0
     && faviconOptions.every((candidate) => loadedFavicons.includes(candidate.url) || failedFavicons.includes(candidate.url));
   const usesR2Icon = Boolean(selectedFavicon) || siteDraft.iconMode === "asset";
+  const isEditing = props.kind === "site" ? (props.isEditing ?? Boolean(props.initial)) : Boolean(props.initial);
 
   return createPortal(
     <div className="link-manager-layer" role="presentation" onMouseDown={(event) => {
@@ -236,7 +254,7 @@ function LinkManagerDialogBody(props: BodyProps) {
     }}>
       <section className="link-manager cards" role="dialog" aria-modal="true" aria-labelledby="link-manager-title">
         <header>
-          <div><span className="manager-mark"><Plus theme="outline" size={18} /></span><h2 id="link-manager-title">{props.initial ? "编辑" : "添加"}{props.kind === "site" ? "网站" : "社交方式"}</h2></div>
+          <div><span className="manager-mark"><Plus theme="outline" size={18} /></span><h2 id="link-manager-title">{isEditing ? "编辑" : "添加"}{props.kind === "site" ? "网站" : "社交方式"}</h2></div>
           <button type="button" aria-label="关闭" disabled={saving || Boolean(importingFavicon)} onClick={onClose}><CloseSmall theme="outline" size={24} /></button>
         </header>
         <form onSubmit={(event) => void submit(event)}>
@@ -265,6 +283,42 @@ function LinkManagerDialogBody(props: BodyProps) {
               {faviconsSettled && visibleFavicons.length === 0 && <p className="favicon-empty" role="status">未获取到可用图标</p>}
             </fieldset>}
             <label>名称<input value={siteDraft.name} maxLength={80} placeholder="网站名称" onChange={(event) => setSiteDraft({ ...siteDraft, name: event.target.value })} /></label>
+            {props.allowScopeSwitch && (
+              <fieldset>
+                <legend>分组可见范围</legend>
+                <div className="segmented segmented-two">
+                  <button type="button" className={scope === "public" ? "active" : ""} onClick={() => setScope("public")}>
+                    <Unlock theme="outline" size={14} />公开导航
+                  </button>
+                  <button type="button" className={scope === "private" ? "active" : ""} onClick={() => setScope("private")}>
+                    <Lock theme="outline" size={14} />私密导航（仅站长）
+                  </button>
+                </div>
+              </fieldset>
+            )}
+            <label>
+              分类标签（可选）
+              <input
+                value={siteDraft.category || ""}
+                maxLength={20}
+                placeholder={scope === "private" ? "如：内网、管理、云盘" : "如：工具、开发、常用"}
+                onChange={(event) => setSiteDraft({ ...siteDraft, category: event.target.value })}
+              />
+              {props.categories && props.categories.length > 0 && scope === "public" && (
+                <div className="category-suggestions">
+                  {props.categories.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      className={(siteDraft.category || "").trim() === cat ? "active" : undefined}
+                      onClick={() => setSiteDraft({ ...siteDraft, category: (siteDraft.category || "").trim() === cat ? "" : cat })}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </label>
             <fieldset><legend>图标类型</legend><div className="segmented">
               <button type="button" className={!selectedFavicon && siteDraft.iconMode === "icon" ? "active" : ""} onClick={() => { setSelectedFavicon(null); setSiteDraft({ ...siteDraft, iconMode: "icon", iconValue: "ri:links-fill" }); }}>图标库</button>
               <button type="button" className={!selectedFavicon && siteDraft.iconMode === "text" ? "active" : ""} onClick={() => { setSelectedFavicon(null); setSiteDraft({ ...siteDraft, iconMode: "text", iconValue: "站" }); }}>文字图标</button>
@@ -295,9 +349,35 @@ function LinkManagerDialogBody(props: BodyProps) {
 
 export default function LinkManagerDialog(props: Props) {
   if (!props.open) return null;
-  const dialogKey = `${props.kind}:${props.initial ? JSON.stringify(props.initial) : "new"}`;
   if (props.kind === "site") {
-    return <LinkManagerDialogBody key={dialogKey} kind="site" initial={props.initial} saving={props.saving} onClose={props.onClose} onSave={props.onSave} onDelete={props.onDelete} />;
+    const dialogKey = `site:${props.initialScope || "public"}:${props.autoFetchFavicon ? "auto" : "std"}:${props.initial ? JSON.stringify(props.initial) : "new"}`;
+    return (
+      <LinkManagerDialogBody
+        key={dialogKey}
+        kind="site"
+        initial={props.initial}
+        isEditing={props.isEditing}
+        categories={props.categories}
+        initialScope={props.initialScope}
+        allowScopeSwitch={props.allowScopeSwitch}
+        autoFetchFavicon={props.autoFetchFavicon}
+        saving={props.saving}
+        onClose={props.onClose}
+        onSave={props.onSave}
+        onDelete={props.onDelete}
+      />
+    );
   }
-  return <LinkManagerDialogBody key={dialogKey} kind="social" initial={props.initial} saving={props.saving} onClose={props.onClose} onSave={props.onSave} onDelete={props.onDelete} />;
+  const dialogKey = `social:${props.initial ? JSON.stringify(props.initial) : "new"}`;
+  return (
+    <LinkManagerDialogBody
+      key={dialogKey}
+      kind="social"
+      initial={props.initial}
+      saving={props.saving}
+      onClose={props.onClose}
+      onSave={props.onSave}
+      onDelete={props.onDelete}
+    />
+  );
 }

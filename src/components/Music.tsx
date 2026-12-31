@@ -1,7 +1,7 @@
-import { Close, FullScreen, GoEnd, GoStart, LoopOnce, MusicList, MusicOne, OffScreen, Pause, PlayCycle, PlayOne, Shuffle, TextMessage, VolumeMute, VolumeNotice, VolumeSmall } from "@icon-park/react";
+import { Aiming, Close, FullScreen, GoEnd, GoStart, LoopOnce, MusicList, MusicOne, OffScreen, Pause, PlayCycle, PlayOne, Search, Shuffle, TextMessage, VolumeMute, VolumeNotice, VolumeSmall } from "@icon-park/react";
 import { createPortal } from "react-dom";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, ReactNode, RefObject } from "react";
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from "react";
 import { getMusicCatalog, resolveNeteaseLyrics, resolveNeteasePlaybackUrl } from "@/api";
 import type { MusicPlaylistSummary, PlaylistItem } from "@/api";
 import PlayerSeekBar from "@/components/PlayerSeekBar";
@@ -13,6 +13,7 @@ import { loadPlayerPreferences, savePlayerPreferences } from "@/stores/playerPre
 import { useSiteContentStore } from "@/stores/siteContent";
 import type { MainState } from "@/typings/store";
 import type { MusicContentConfig } from "@/typings/siteContent";
+import { toast } from "@/ui/toast";
 import "@/components/Music.scss";
 
 interface LyricWord {
@@ -25,12 +26,14 @@ interface LyricLine {
   startTime: number;
   duration: number;
   text: string;
+  translation?: string;
   words: LyricWord[];
 }
 type PlaybackSource = { url: string; source: "chksz" | "original" };
 
 const EMPTY_PLAYLIST: PlaylistItem[] = [];
 const EMPTY_LYRICS: LyricLine[] = [];
+const MAX_AUTO_SKIP_FAILURES = 3;
 
 const modes: Array<{ value: MainState["playerOrder"]; label: string; icon: typeof PlayCycle }> = [
   { value: "list", label: "列表循环", icon: PlayCycle },
@@ -162,18 +165,61 @@ const parseYrc = (source: string): LyricLine[] => {
   return result.sort((a, b) => a.startTime - b.startTime);
 };
 
+const mergeTranslationLyrics = (lines: LyricLine[], tlyricSource: string): LyricLine[] => {
+  if (!lines.length || !tlyricSource.trim()) return lines;
+  const translations = parseLrc(tlyricSource).filter((item) => Boolean(item.text));
+  if (!translations.length) return lines;
+  return lines.map((line) => {
+    let best: LyricLine | null = null;
+    let bestDiff = 0.65;
+    for (const candidate of translations) {
+      const diff = Math.abs(candidate.startTime - line.startTime);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        best = candidate;
+      }
+    }
+    if (!best || best.text === line.text) return line;
+    return { ...line, translation: best.text };
+  });
+};
+
 const progressBetween = (current: number, start: number, duration: number) => {
   if (duration <= 0) return current >= start ? 1 : 0;
   return Math.min(1, Math.max(0, (current - start) / duration));
 };
 
-function KaraokeLyricLine({ line, active, lineIndex }: { line: LyricLine; active: boolean; lineIndex: number }) {
+function KaraokeLyricLine({ line, active, lineIndex, onSeek }: { line: LyricLine; active: boolean; lineIndex: number; onSeek: (time: number) => void }) {
   const wordSynced = line.words.some((word) => word.duration > 0);
   const className = `lyric-line${active ? " is-active" : ""}${wordSynced ? " is-word-synced" : ""}`;
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLParagraphElement>) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onSeek(line.startTime);
+    }
+  };
 
-  return <p className={className} data-line-index={lineIndex}>{wordSynced ? line.words.map((word, wordIndex) => {
-    return <span key={`${word.startTime}-${wordIndex}`} className="lyric-word"><span className="lyric-word-base">{word.text}</span><span className="lyric-word-highlight" aria-hidden="true">{word.text}</span></span>;
-  }) : line.text}</p>;
+  return (
+    <p
+      className={className}
+      data-line-index={lineIndex}
+      role="button"
+      tabIndex={0}
+      title="点击跳转到此处"
+      onClick={() => onSeek(line.startTime)}
+      onKeyDown={handleKeyDown}
+    >
+      <span className="lyric-main-text">
+        {wordSynced ? line.words.map((word, wordIndex) => (
+          <span key={`${word.startTime}-${wordIndex}`} className="lyric-word">
+            <span className="lyric-word-base">{word.text}</span>
+            <span className="lyric-word-highlight" aria-hidden="true">{word.text}</span>
+          </span>
+        )) : line.text}
+      </span>
+      {line.translation && <span className="lyric-translation">{line.translation}</span>}
+    </p>
+  );
 }
 
 const timedIndexAt = <T extends { startTime: number }>(items: T[], time: number) => {
@@ -192,7 +238,7 @@ const timedIndexAt = <T extends { startTime: number }>(items: T[], time: number)
   return result;
 };
 
-const KaraokeLyrics = memo(function KaraokeLyrics({ lyrics, audio, artist }: { lyrics: LyricLine[]; audio: RefObject<HTMLAudioElement | null>; artist?: string }) {
+const KaraokeLyrics = memo(function KaraokeLyrics({ lyrics, audio, artist, onSeek }: { lyrics: LyricLine[]; audio: RefObject<HTMLAudioElement | null>; artist?: string; onSeek: (time: number) => void }) {
   const panel = useRef<HTMLDivElement>(null);
   const activeLineRef = useRef(-1);
   const activeWordRef = useRef(-1);
@@ -308,7 +354,7 @@ const KaraokeLyrics = memo(function KaraokeLyrics({ lyrics, audio, artist }: { l
     });
   }, [activeLine]);
 
-  return <div ref={panel} className="lyrics-panel" aria-label="歌词">{lyrics.length ? lyrics.map((line, lineIndex) => <KaraokeLyricLine key={`${line.startTime}-${lineIndex}`} line={line} lineIndex={lineIndex} active={activeLine === lineIndex} />) : <div className="lyrics-placeholder"><strong>{artist || "未知歌手"}</strong><span>歌词数据将在播放后显示</span></div>}</div>;
+  return <div ref={panel} className="lyrics-panel" aria-label="歌词">{lyrics.length ? lyrics.map((line, lineIndex) => <KaraokeLyricLine key={`${line.startTime}-${lineIndex}`} line={line} lineIndex={lineIndex} active={activeLine === lineIndex} onSeek={onSeek} />) : <div className="lyrics-placeholder"><strong>{artist || "未知歌手"}</strong><span>歌词数据将在播放后显示</span></div>}</div>;
 });
 
 const mediaUsesSource = (media: HTMLMediaElement, source: string | undefined) => {
@@ -328,10 +374,14 @@ function Music() {
   const lyricsTrackId = useRef<string | null>(null);
   const playAttempt = useRef(0);
   const failedSources = useRef(new Set<string>());
+  const consecutiveFailures = useRef(0);
   const previousVolume = useRef(useMainStore.getState().musicVolume || 0.3);
   const volumeFrame = useRef<number | null>(null);
   const pendingVolume = useRef(useMainStore.getState().musicVolume || 0.3);
   const queuePlaylistPicker = useRef<HTMLDivElement>(null);
+  const queueTracksRef = useRef<HTMLDivElement>(null);
+  const lastControlNonce = useRef(0);
+  const lastPlayTrackNonce = useRef(0);
   const [storedPlayerPreferences] = useState(loadPlayerPreferences);
   const [localVolume, setLocalVolume] = useState<number | null>(() => storedPlayerPreferences?.musicVolume ?? null);
   const hasLocalOrder = useRef(storedPlayerPreferences?.playerOrder !== undefined);
@@ -343,6 +393,7 @@ function Music() {
   const [visiblePlaylistId, setVisiblePlaylistId] = useState("");
   const [loadingPlaylistId, setLoadingPlaylistId] = useState("");
   const [playlistError, setPlaylistError] = useState("");
+  const [queueFilter, setQueueFilter] = useState("");
   const [sources, setSources] = useState<Record<string, PlaybackSource>>({});
   const [index, setIndex] = useState(0);
   const [lyricState, setLyricState] = useState<{ trackId: string; lines: LyricLine[] }>({ trackId: "", lines: EMPTY_LYRICS });
@@ -382,11 +433,32 @@ function Music() {
     [currentCover],
   );
 
+  const normalizedQueueFilter = queueFilter.trim().toLocaleLowerCase();
+  const filteredVisibleTracks = useMemo(() => {
+    const indexed = visiblePlaylist.map((track, trackIndex) => ({ track, trackIndex }));
+    if (!normalizedQueueFilter) return indexed;
+    return indexed.filter(({ track }) => (
+      track.name.toLocaleLowerCase().includes(normalizedQueueFilter)
+      || track.artist.toLocaleLowerCase().includes(normalizedQueueFilter)
+    ));
+  }, [normalizedQueueFilter, visiblePlaylist]);
+
   const persistPlayerPreferences = useCallback((next: Partial<Pick<MainState, "musicVolume" | "playerOrder">> & { activeMusicPlaylistId?: string }) => {
     if (next.activeMusicPlaylistId !== undefined) preferredPlaylistId.current = next.activeMusicPlaylistId;
     if (next.playerOrder !== undefined) hasLocalOrder.current = true;
     savePlayerPreferences(next);
   }, []);
+
+  useEffect(() => {
+    patch({
+      musicCatalogTracks: playlist.map((track, trackIndex) => ({
+        id: track.id,
+        name: track.name,
+        artist: track.artist,
+        index: trackIndex,
+      })),
+    });
+  }, [patch, playlist]);
 
   useEffect(() => {
     const patchValues: Partial<MainState> = {};
@@ -424,6 +496,7 @@ function Music() {
     activeRequests.clear();
     playAttempt.current += 1;
     failedSources.current.clear();
+    consecutiveFailures.current = 0;
     lyricsTrackId.current = null;
     patch({ playerStatus: "loading", playerPlayIntent: false, musicIsOk: false, playerError: null, playerCurrentTime: 0, playerDuration: 0 });
     void getMusicCatalog(musicRevision, preferredPlaylistId.current).then((catalog) => {
@@ -434,6 +507,7 @@ function Music() {
       setSources({});
       setLoadingPlaylistId("");
       setPlaylistError("");
+      setQueueFilter("");
       setPlaylists(catalog.playlists);
       setPlaylistCache({ [catalog.playlistId]: catalog.tracks });
       setPlaybackPlaylistId(catalog.playlistId);
@@ -500,8 +574,6 @@ function Music() {
   }, [current, currentSource, playIntent, prepareTrackSource, setStatus]);
 
   useEffect(() => {
-    // React 更新 src 后浏览器会自行加载媒体；这里只清空上一音源的进度，
-    // 并使旧播放请求失效，避免其异步结果覆盖新音源状态。
     playAttempt.current += 1;
     patch({ playerCurrentTime: 0, playerDuration: 0 });
   }, [patch, playbackUrl]);
@@ -523,9 +595,9 @@ function Music() {
         try {
           const timedLyrics = await resolveNeteaseLyrics(trackId, controller.signal);
           const wordSynced = parseYrc(timedLyrics.yrc);
-          if (wordSynced.length) return wordSynced;
+          if (wordSynced.length) return mergeTranslationLyrics(wordSynced, timedLyrics.tlyric);
           const standard = parseLrc(timedLyrics.lrc);
-          if (standard.length) return standard;
+          if (standard.length) return mergeTranslationLyrics(standard, timedLyrics.tlyric);
         } catch {
           if (controller.signal.aborted) return EMPTY_LYRICS;
         }
@@ -589,6 +661,7 @@ function Music() {
     const request = ++playlistRequest.current;
     setVisiblePlaylistId(playlistId);
     setPlaylistError("");
+    setQueueFilter("");
     persistPlayerPreferences({ activeMusicPlaylistId: playlistId });
     if (playlistCache[playlistId]) {
       setLoadingPlaylistId("");
@@ -618,9 +691,10 @@ function Music() {
     return (index + direction + playlist.length) % playlist.length;
   }, [index, order, playlist.length]);
 
-  const select = useCallback((nextIndex: number, start = true) => {
+  const select = useCallback((nextIndex: number, start = true, resetFailures = true) => {
     const nextTrack = playlist[nextIndex];
     if (!nextTrack) return;
+    if (resetFailures) consecutiveFailures.current = 0;
     if (nextIndex === index) {
       if (audio.current) audio.current.currentTime = 0;
       patch({ playerCurrentTime: 0 });
@@ -639,6 +713,32 @@ function Music() {
     audio.current.currentTime = time;
     patch({ playerCurrentTime: time });
   }, [patch]);
+
+  // 响应命令面板的控制指令（通过外部 store 订阅回调执行）
+  useEffect(() => {
+    const unsubControl = useMainStore.subscribe(
+      (state) => state.musicControlSignal,
+      (signal) => {
+        if (!signal || signal.nonce === lastControlNonce.current) return;
+        lastControlNonce.current = signal.nonce;
+        if (signal.action === "toggle") toggle();
+        else if (signal.action === "next") change(1);
+        else if (signal.action === "prev") change(-1);
+      },
+    );
+    const unsubPlayTrack = useMainStore.subscribe(
+      (state) => state.musicPlayTrackSignal,
+      (signal) => {
+        if (!signal || signal.nonce === lastPlayTrackNonce.current) return;
+        lastPlayTrackNonce.current = signal.nonce;
+        select(signal.index, true);
+      },
+    );
+    return () => {
+      unsubControl();
+      unsubPlayTrack();
+    };
+  }, [change, select, toggle]);
 
   const previewVolume = useCallback((value: number) => {
     const next = Math.min(1, Math.max(0, value));
@@ -689,6 +789,7 @@ function Music() {
   const selectFromQueue = useCallback((nextIndex: number) => {
     const nextTrack = visiblePlaylist[nextIndex];
     if (!nextTrack) return;
+    consecutiveFailures.current = 0;
     if (visiblePlaylistId === playbackPlaylistId) {
       if (nextIndex !== index) select(nextIndex, true);
       return;
@@ -698,6 +799,17 @@ function Music() {
     setPlaybackPlaylistId(visiblePlaylistId);
     setIndex(nextIndex);
   }, [index, patch, playbackPlaylistId, select, visiblePlaylist, visiblePlaylistId]);
+
+  const locateCurrentTrack = useCallback(() => {
+    if (visiblePlaylistId !== playbackPlaylistId && playbackPlaylistId) {
+      setVisiblePlaylistId(playbackPlaylistId);
+    }
+    if (queueFilter) setQueueFilter("");
+    requestAnimationFrame(() => {
+      const active = queueTracksRef.current?.querySelector<HTMLElement>(".queue-track.is-current");
+      active?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+    });
+  }, [playbackPlaylistId, queueFilter, visiblePlaylistId]);
 
   const openPlaylist = useCallback(() => patch({ musicBoxOpenState: true }), [patch]);
 
@@ -728,6 +840,7 @@ function Music() {
   const handlePlaying = useCallback(() => {
     const media = audio.current;
     if (!media || !mediaUsesSource(media, playbackUrl)) return;
+    consecutiveFailures.current = 0;
     setStatus("playing");
   }, [playbackUrl, setStatus]);
 
@@ -752,6 +865,12 @@ function Music() {
     const track = playlist[index];
     if (!track || !currentSource || sourceRequests.current.has(track.id)) return;
     const fail = () => {
+      if (playlist.length > 1 && consecutiveFailures.current < MAX_AUTO_SKIP_FAILURES) {
+        consecutiveFailures.current += 1;
+        toast.info(`「${track.name}」暂时无法播放，已自动切换下一首`);
+        select(pickNext(1), true, false);
+        return;
+      }
       playAttempt.current += 1;
       patch({ playerError: "当前歌曲加载失败", playerStatus: "error", playerPlayIntent: false });
     };
@@ -784,7 +903,7 @@ function Music() {
       return;
     }
     fail();
-  }, [currentSource, index, musicConfig.server, patch, playbackUrl, playlist, sources]);
+  }, [currentSource, index, musicConfig.server, patch, pickNext, playbackUrl, playlist, select, sources]);
 
   const handleEnded = useCallback(() => {
     const media = audio.current;
@@ -840,6 +959,7 @@ function Music() {
         else if (fullscreen) patch({ playerFullscreen: false });
         return;
       }
+      if (useMainStore.getState().commandPaletteOpen) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (!ready || !shortcuts || target?.closest("input, textarea, select, button, a, [contenteditable='true'], [role='textbox'], [role='slider']")) return;
       if (event.code === "Space" && !event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); toggle(); return; }
@@ -864,8 +984,6 @@ function Music() {
     const media = audio.current;
     if (!media || !mediaUsesSource(media, playbackUrl) || !Number.isFinite(media.duration) || media.duration <= 0) return;
 
-    // 流媒体头部解析期间 duration 可能有很小的浮点修正。播放器只展示到秒，
-    // 统一取整可避免临界值在相邻秒之间跳动，同时仍以实际播放源为准。
     const nextDuration = Math.round(media.duration);
     if (useMainStore.getState().playerDuration !== nextDuration) {
       patch({ playerDuration: nextDuration });
@@ -885,15 +1003,26 @@ function Music() {
       <header><h2>播放列表</h2><button type="button" aria-label="关闭播放列表" onClick={() => patch({ musicBoxOpenState: false })}><Close theme="outline" size="24" fill="currentColor" /></button></header>
       <div className="queue-content"><section className="queue-section">
         <div ref={queuePlaylistPicker} className="queue-playlist-picker">{visiblePlaylistSummary?.cover ? <img src={visiblePlaylistSummary.cover} referrerPolicy="no-referrer" loading="lazy" decoding="async" alt="" /> : <span className="queue-playlist-cover"><MusicOne theme="outline" size="20" /></span>}<div className="queue-playlist-field"><span>当前歌单</span><ThemedSelect className="queue-playlist-select" value={visiblePlaylistId} ariaLabel="切换歌单" searchable searchPlaceholder="搜索歌单名称或 ID" menuAnchorRef={queuePlaylistPicker} options={playlists.map((item) => ({ value: item.id, label: item.name, imageUrl: item.cover, description: `${item.trackCount} 首 · ID ${item.id}` }))} onChange={showPlaylist} /></div><span className="queue-count">{visiblePlaylist.length || visiblePlaylistSummary?.trackCount || 0} 首</span></div>
-        {loadingPlaylistId === visiblePlaylistId ? <p className="empty-queue">正在加载“{visiblePlaylistSummary?.name || "歌单"}”…</p> : playlistError ? <p className="empty-queue is-error">{playlistError}</p> : visiblePlaylist.length ? <div className="queue-tracks">{visiblePlaylist.map((track, trackIndex) => {
+        {visiblePlaylist.length > 0 && (
+          <div className="queue-toolbar">
+            <label className="queue-search">
+              <Search theme="outline" size="15" />
+              <input value={queueFilter} placeholder="搜索歌名或歌手" aria-label="搜索当前歌单歌曲" onChange={(event) => setQueueFilter(event.target.value)} />
+            </label>
+            <button type="button" className="queue-locate-button" title="定位到当前播放歌曲" aria-label="定位到当前播放歌曲" disabled={!current} onClick={locateCurrentTrack}>
+              <Aiming theme="outline" size="16" />
+            </button>
+          </div>
+        )}
+        {loadingPlaylistId === visiblePlaylistId ? <p className="empty-queue">正在加载“{visiblePlaylistSummary?.name || "歌单"}”…</p> : playlistError ? <p className="empty-queue is-error">{playlistError}</p> : filteredVisibleTracks.length ? <div ref={queueTracksRef} className="queue-tracks">{filteredVisibleTracks.map(({ track, trackIndex }) => {
           const isCurrent = visiblePlaylistId === playbackPlaylistId && trackIndex === index;
           return <button key={`${trackIndex}-${track.id}`} type="button" className={`queue-track${isCurrent ? " is-current" : ""}`} aria-current={isCurrent ? "true" : undefined} aria-label={isCurrent ? playing ? `暂停 ${track.name}` : `播放 ${track.name}` : `播放 ${track.name}`} onClick={isCurrent ? toggle : () => selectFromQueue(trackIndex)}><QueueTrackCover track={track} playing={isCurrent && playing} /><span className="queue-track-info"><strong>{track.name}</strong><small>{track.artist || "未知歌手"}</small></span>{isCurrent && playing && <span className="playing-bars" aria-label="正在播放"><i /><i /><i /></span>}</button>;
-        })}</div> : <p className="empty-queue">播放列表为空</p>}
+        })}</div> : <p className="empty-queue">{normalizedQueueFilter ? "没有匹配的歌曲" : "播放列表为空"}</p>}
       </section></div>
     </aside>
   </div> : null;
 
-  const full = fullscreen ? <section className="fullscreen-player" role="dialog" aria-modal="true" aria-label="全屏音乐播放器"><div className="fullscreen-background" style={backgroundStyle} aria-hidden="true" /><button type="button" className="exit-fullscreen" aria-label="退出全屏播放器" onClick={() => patch({ playerFullscreen: false })}><OffScreen theme="outline" size="26" fill="currentColor" /></button><div className="fullscreen-content"><header className="fullscreen-header"><h1>{displayName}</h1><p><span>歌手：{current?.artist || "未知歌手"}</span><span>来源：{musicServerLabels[musicConfig.server]}</span></p></header><div className="fullscreen-main"><div className="cover-area">{current?.cover ? <img src={current.cover} alt={`${displayName}封面`} loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <div className="cover-placeholder"><MusicOne theme="outline" size="72" fill="currentColor" /></div>}</div><KaraokeLyrics lyrics={lyrics} audio={audio} artist={current?.artist} /></div></div><footer className="fullscreen-controls"><button type="button" aria-label="上一首" disabled={!ready} onClick={() => change(-1)}><GoStart theme="filled" size="25" fill="currentColor" /></button><button type="button" className="fullscreen-play" aria-label={playing ? "暂停" : "播放"} disabled={!ready} onClick={toggle}><PlaybackToggleIcon playing={playing} size={28} /></button><button type="button" aria-label="下一首" disabled={!ready} onClick={() => change(1)}><GoEnd theme="filled" size="25" fill="currentColor" /></button><ConnectedPlayerSeekBar className="fullscreen-seek" showTime onSeek={seek} /><div className="volume-control fullscreen-volume"><button type="button" aria-label={resolvedEffectiveVolume === 0 ? "恢复音量" : "静音"} onClick={toggleMute}>{volumeIcon}</button><div className="volume-popover"><VolumeSlider value={effectiveDisplayVolume} onPreview={previewVolume} onCommit={saveVolume} /></div></div><button type="button" aria-label={`播放模式：${currentMode.label}`} title={`播放模式：${currentMode.label}`} onClick={cycleMode}><ModeIcon theme="outline" size="23" fill="currentColor" /></button><button type="button" aria-label="打开播放列表" onClick={openPlaylist}><MusicList theme="outline" size="24" fill="currentColor" /></button></footer></section> : null;
+  const full = fullscreen ? <section className="fullscreen-player" role="dialog" aria-modal="true" aria-label="全屏音乐播放器"><div className="fullscreen-background" style={backgroundStyle} aria-hidden="true" /><button type="button" className="exit-fullscreen" aria-label="退出全屏播放器" onClick={() => patch({ playerFullscreen: false })}><OffScreen theme="outline" size="26" fill="currentColor" /></button><div className="fullscreen-content"><header className="fullscreen-header"><h1>{displayName}</h1><p><span>歌手：{current?.artist || "未知歌手"}</span><span>来源：{musicServerLabels[musicConfig.server]}</span></p></header><div className="fullscreen-main"><div className="cover-area">{current?.cover ? <img src={current.cover} alt={`${displayName}封面`} loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <div className="cover-placeholder"><MusicOne theme="outline" size="72" fill="currentColor" /></div>}</div><KaraokeLyrics lyrics={lyrics} audio={audio} artist={current?.artist} onSeek={seek} /></div></div><footer className="fullscreen-controls"><button type="button" aria-label="上一首" disabled={!ready} onClick={() => change(-1)}><GoStart theme="filled" size="25" fill="currentColor" /></button><button type="button" className="fullscreen-play" aria-label={playing ? "暂停" : "播放"} disabled={!ready} onClick={toggle}><PlaybackToggleIcon playing={playing} size={28} /></button><button type="button" aria-label="下一首" disabled={!ready} onClick={() => change(1)}><GoEnd theme="filled" size="25" fill="currentColor" /></button><ConnectedPlayerSeekBar className="fullscreen-seek" showTime onSeek={seek} /><div className="volume-control fullscreen-volume"><button type="button" aria-label={resolvedEffectiveVolume === 0 ? "恢复音量" : "静音"} onClick={toggleMute}>{volumeIcon}</button><div className="volume-popover"><VolumeSlider value={effectiveDisplayVolume} onPreview={previewVolume} onCommit={saveVolume} /></div></div><button type="button" aria-label={`播放模式：${currentMode.label}`} title={`播放模式：${currentMode.label}`} onClick={cycleMode}><ModeIcon theme="outline" size="23" fill="currentColor" /></button><button type="button" aria-label="打开播放列表" onClick={openPlaylist}><MusicList theme="outline" size="24" fill="currentColor" /></button></footer></section> : null;
 
   return <>
     <FooterLyricSync lyrics={lyrics} trackName={current?.name} trackArtist={current?.artist} />

@@ -14,12 +14,13 @@ import {
   type ContentSection,
 } from "@/services/offlineDatabase";
 import { useAuthStore } from "@/stores/auth";
+import { usePrivateContentStore } from "@/stores/privateContent";
 import { useSiteContentStore } from "@/stores/siteContent";
-import type { SiteContentSections } from "@/typings/siteContent";
+import type { AllContentSections } from "@/typings/siteContent";
 
 interface SectionUpdate<Section extends ContentSection = ContentSection> {
   section: Section;
-  content: SiteContentSections[Section];
+  content: AllContentSections[Section];
   revision: number;
   updatedAt: string;
 }
@@ -150,14 +151,16 @@ export const useAdminOfflineStore = create<AdminOfflineStore>((set, get) => ({
     }
     if (authStatus !== "authenticated") return;
     set({ flushing: true });
-    let changed = false;
+    let publicChanged = false;
+    let privateChanged = false;
     try {
       const records = await listAdminMutations();
       for (const mutation of records.filter((item) => item.status === "pending")) {
         try {
           await submitMutation(mutation);
           await Promise.all([deleteAdminMutation(mutation.mutationId), deleteAdminDraft(mutation.section)]);
-          changed = true;
+          if (mutation.section === "privateLinks" || mutation.section === "ownerNotes") privateChanged = true;
+          else publicChanged = true;
         } catch (reason) {
           if (reason instanceof ApiClientError && reason.status === 409) {
             await updateAdminMutation({ ...mutation, status: "conflict", attempts: mutation.attempts + 1, lastError: reason.message });
@@ -173,7 +176,8 @@ export const useAdminOfflineStore = create<AdminOfflineStore>((set, get) => ({
           break;
         }
       }
-      if (changed) await useSiteContentStore.getState().refresh(true);
+      if (publicChanged) await useSiteContentStore.getState().refresh(true);
+      if (privateChanged) await usePrivateContentStore.getState().loadFromServer();
     } finally {
       set({ flushing: false });
       await get().refreshCounts();

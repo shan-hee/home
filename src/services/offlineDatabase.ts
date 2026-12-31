@@ -1,8 +1,8 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { nullable, number, object, picklist, safeParse, string, unknown } from "valibot";
-import type { SiteContentSections } from "@/typings/siteContent";
+import type { AllContentSections, PrivateContentSections } from "@/typings/siteContent";
 
-export type ContentSection = keyof SiteContentSections;
+export type ContentSection = keyof AllContentSections;
 
 export interface AdminDraft {
   section: ContentSection;
@@ -31,6 +31,15 @@ export interface RememberedOwner {
   expiresAt: string;
 }
 
+export interface CachedPrivateState {
+  key: "private-cache";
+  sections: PrivateContentSections;
+  revisions: Record<keyof PrivateContentSections, number>;
+  updatedAt: string;
+}
+
+type MetadataRecord = RememberedOwner | CachedPrivateState;
+
 interface OfflineDatabase extends DBSchema {
   adminDrafts: {
     key: ContentSection;
@@ -43,11 +52,23 @@ interface OfflineDatabase extends DBSchema {
   };
   metadata: {
     key: string;
-    value: RememberedOwner;
+    value: MetadataRecord;
   };
 }
 
-const sectionValues = ["profile", "siteLinks", "socialLinks", "music", "wallpaper", "preferences", "hitokoto"] as const;
+const sectionValues = [
+  "profile",
+  "siteLinks",
+  "socialLinks",
+  "music",
+  "wallpaper",
+  "preferences",
+  "hitokoto",
+  "countdowns",
+  "privateLinks",
+  "ownerNotes",
+] as const;
+
 const draftSchema = object({
   section: picklist(sectionValues),
   baseRevision: number(),
@@ -189,6 +210,44 @@ export const readRememberedOwner = async () => {
 export const forgetOwner = async () => {
   try {
     const db = await getDatabase();
-    if (db) await db.delete("metadata", "owner");
+    if (db) {
+      await Promise.all([
+        db.delete("metadata", "owner"),
+        db.delete("metadata", "private-cache"),
+      ]);
+    }
   } catch { /* 无可用的本地数据库时无需处理。 */ }
+};
+
+export const readCachedPrivateState = async (): Promise<CachedPrivateState | null> => {
+  try {
+    const db = await getDatabase();
+    if (!db) return null;
+    const value = await db.get("metadata", "private-cache");
+    if (!value || value.key !== "private-cache") return null;
+    return value;
+  } catch { return null; }
+};
+
+export const writeCachedPrivateState = async (
+  sections: PrivateContentSections,
+  revisions: Record<keyof PrivateContentSections, number>,
+) => {
+  try {
+    const db = await getDatabase();
+    if (!db) return;
+    await db.put("metadata", {
+      key: "private-cache",
+      sections: structuredClone(sections),
+      revisions: { ...revisions },
+      updatedAt: new Date().toISOString(),
+    });
+  } catch { /* 离线私密缓存失败不影响在线读写。 */ }
+};
+
+export const clearCachedPrivateState = async () => {
+  try {
+    const db = await getDatabase();
+    if (db) await db.delete("metadata", "private-cache");
+  } catch { /* 忽略清理异常。 */ }
 };

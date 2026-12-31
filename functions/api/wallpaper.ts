@@ -35,14 +35,11 @@ export const onRequestGet = async (context: PagesContext) => {
       if (!UUID_PATTERN.test(current) || !Number.isInteger(cursor) || cursor < 1 || cursor > 1000000) {
         throw new ApiError(400, "WALLPAPER_ROTATION_INVALID", "自定义壁纸轮换参数无效");
       }
-      const [{ content: wallpaper }, { content: preferences }] = await Promise.all([
-        loadContentSection(context.env.DB, "wallpaper"),
-        loadContentSection(context.env.DB, "preferences"),
-      ]);
-      if (wallpaper.source !== "custom" || preferences.wallpaperRotationMinutes <= 0) {
+      const { content: wallpaper } = await loadContentSection(context.env.DB, "wallpaper");
+      if (wallpaper.source !== "custom") {
         const session = await getOwnerSession(context.request, context.env, false);
         if (!session) {
-          throw new ApiError(403, "WALLPAPER_ROTATION_DISABLED", "未启用自定义壁纸轮换");
+          throw new ApiError(403, "WALLPAPER_ROTATION_DISABLED", "未启用自定义壁纸");
         }
       }
       const result = await context.env.DB.prepare(`
@@ -90,7 +87,9 @@ export const onRequestGet = async (context: PagesContext) => {
         : 1440;
       const slotMs = rotationMinutes * 60 * 1000;
       const slotNumber = Math.floor(nowMs / slotMs);
-      slot = `${rotationMinutes}-${slotNumber}`;
+      const rawStep = Number(params.get("step") || 0);
+      const step = Number.isInteger(rawStep) && rawStep >= 0 ? rawStep % 20 : 0;
+      slot = `${rotationMinutes}-${slotNumber}-s${step}`;
       remainingSeconds = Math.max(60, Math.ceil(((slotNumber + 1) * slotMs - nowMs) / 1000));
     }
 

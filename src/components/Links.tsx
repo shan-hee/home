@@ -1,8 +1,9 @@
-import { Link } from "@icon-park/react";
+import { Link, Lock } from "@icon-park/react";
 import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
 import type { WheelEvent } from "react";
 import SiteLinkIcon from "@/components/SiteLinkIcon";
 import { useAuthStore } from "@/stores/auth";
+import { usePrivateContentStore } from "@/stores/privateContent";
 import { useSiteContentStore } from "@/stores/siteContent";
 import type { SiteLinkConfig } from "@/typings/siteContent";
 import "@/components/Links.scss";
@@ -10,6 +11,8 @@ import "@/components/Links.scss";
 const LinksSortableGrid = lazy(() => import("@/components/LinksSortableGrid"));
 
 const PAGE_SIZE = 12;
+export const LINKS_TAB_ALL = "__all__";
+export const LINKS_TAB_PRIVATE = "__private__";
 
 const chunkLinks = (items: SiteLinkConfig[]) => {
   const result: SiteLinkConfig[][] = [];
@@ -74,7 +77,7 @@ function StaticLinksCarousel({ links }: { links: SiteLinkConfig[] }) {
                       href={item.link}
                       aria-label={item.name}
                       style={{ color: item.iconColor }}
-                      title={item.name}
+                      title={item.category ? `${item.name} · ${item.category}` : item.name}
                     >
                       <SiteLinkIcon link={item} />
                     </a>
@@ -106,15 +109,95 @@ function StaticLinksCarousel({ links }: { links: SiteLinkConfig[] }) {
 }
 
 export default function Links() {
-  const links = useSiteContentStore((state) => state.snapshot.sections.siteLinks);
+  const publicLinks = useSiteContentStore((state) => state.snapshot.sections.siteLinks);
+  const privateLinks = usePrivateContentStore((state) => state.sections.privateLinks);
   const authenticated = useAuthStore((state) => state.status === "authenticated" || state.status === "offline-owner");
+  const [selectedTab, setSelectedTab] = useState<string>(LINKS_TAB_ALL);
+
+  const categories = useMemo(() => {
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const item of publicLinks) {
+      const cat = item.category?.trim();
+      if (cat && !seen.has(cat)) {
+        seen.add(cat);
+        result.push(cat);
+      }
+    }
+    return result;
+  }, [publicLinks]);
+
+  const activeTab = useMemo(() => {
+    if (selectedTab === LINKS_TAB_PRIVATE) return authenticated ? LINKS_TAB_PRIVATE : LINKS_TAB_ALL;
+    if (selectedTab === LINKS_TAB_ALL) return LINKS_TAB_ALL;
+    return categories.includes(selectedTab) ? selectedTab : LINKS_TAB_ALL;
+  }, [authenticated, categories, selectedTab]);
+
+  const visibleStaticLinks = useMemo(() => {
+    if (activeTab === LINKS_TAB_ALL) return publicLinks;
+    return publicLinks.filter((item) => item.category?.trim() === activeTab);
+  }, [activeTab, publicLinks]);
+
+  const showTabs = categories.length > 0 || authenticated;
 
   return (
     <div className={`links${authenticated ? " is-managing" : ""}`}>
-      <div className="line"><Link className="iconl" size={20} /><span className="title text-truncate-ellipsis">网站列表</span></div>
-      {authenticated
-        ? <Suspense fallback={<StaticLinksCarousel links={links} />}><LinksSortableGrid links={links} /></Suspense>
-        : <StaticLinksCarousel links={links} />}
+      <div className="line">
+        <div className="line-title">
+          <Link className="iconl" size={20} />
+          <span className="title text-truncate-ellipsis">网站列表</span>
+        </div>
+        {showTabs && (
+          <div className="links-tabs" role="tablist" aria-label="网站分类筛选">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === LINKS_TAB_ALL}
+              className={activeTab === LINKS_TAB_ALL ? "is-active" : undefined}
+              onClick={() => setSelectedTab(LINKS_TAB_ALL)}
+            >
+              全部
+            </button>
+            {categories.map((category) => (
+              <button
+                key={category}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === category}
+                className={activeTab === category ? "is-active" : undefined}
+                onClick={() => setSelectedTab(category)}
+              >
+                {category}
+              </button>
+            ))}
+            {authenticated && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === LINKS_TAB_PRIVATE}
+                className={`private-tab${activeTab === LINKS_TAB_PRIVATE ? " is-active" : ""}`}
+                onClick={() => setSelectedTab(LINKS_TAB_PRIVATE)}
+              >
+                <Lock theme="outline" size={12} />
+                私密{privateLinks.length > 0 ? ` (${privateLinks.length})` : ""}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {authenticated ? (
+        <Suspense fallback={<StaticLinksCarousel key={activeTab} links={visibleStaticLinks} />}>
+          <LinksSortableGrid
+            publicLinks={publicLinks}
+            privateLinks={privateLinks}
+            categories={categories}
+            activeTab={activeTab}
+            onSwitchTab={setSelectedTab}
+          />
+        </Suspense>
+      ) : (
+        <StaticLinksCarousel key={activeTab} links={visibleStaticLinks} />
+      )}
     </div>
   );
 }

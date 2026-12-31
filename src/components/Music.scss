@@ -357,10 +357,18 @@
   color: rgba(245, 245, 245, 0.26);
   font-size: clamp(1rem, 1.5vw, 1.28rem);
   line-height: 1.5;
+  cursor: pointer;
+  border-radius: 6px;
   transition:
     color 0.28s ease,
     font-size 0.28s ease,
     opacity 0.28s ease;
+
+  &:hover,
+  &:focus-visible {
+    color: rgba(245, 245, 245, 0.68);
+    outline: none;
+  }
 
   &.is-active {
     color: rgba(245, 245, 245, 0.98);
@@ -371,6 +379,18 @@
   &.is-active.is-word-synced {
     color: rgba(245, 245, 245, 0.42);
   }
+}
+
+.lyric-main-text {
+  display: block;
+}
+
+.lyric-translation {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.78em;
+  font-weight: 400;
+  opacity: 0.72;
 }
 
 .lyric-word {
@@ -577,6 +597,64 @@
   .queue-count {
     margin-left: 0;
     white-space: nowrap;
+  }
+}
+
+.queue-toolbar {
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.queue-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid rgba(from var(--text-color) r g b / 0.14);
+  border-radius: 6px;
+  background: rgba(from var(--text-color) r g b / 0.045);
+
+  .i-icon {
+    flex: 0 0 auto;
+    opacity: 0.56;
+  }
+
+  input {
+    min-width: 0;
+    flex: 1;
+    border: 0;
+    outline: 0;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    font-size: 0.8rem;
+
+    &::placeholder {
+      color: inherit;
+      opacity: 0.45;
+    }
+  }
+}
+
+.queue-panel .queue-locate-button {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border: 1px solid rgba(from var(--text-color) r g b / 0.14);
+  border-radius: 6px;
+  background: rgba(from var(--text-color) r g b / 0.045);
+  color: inherit;
+  opacity: 0.72;
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+    background: rgba(from var(--text-color) r g b / 0.12);
   }
 }
 

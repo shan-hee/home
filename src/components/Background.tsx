@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { requestJson } from "@/services/apiClient";
 import { useMainStore } from "@/stores/main";
 import { useSiteContentStore } from "@/stores/siteContent";
 import { useVisitorAppearanceStore } from "@/stores/visitorAppearance";
 import type { BackgroundEffect } from "@/typings/store";
+import { toast } from "@/ui/toast";
 import "@/components/Background.scss";
 
 interface Props {
@@ -90,7 +92,11 @@ interface RemoteWallpaper {
 export default function Background({ onLoadComplete }: Props) {
   const wallpaper = useSiteContentStore((state) => state.snapshot.sections.wallpaper);
   const wallpaperRevision = useSiteContentStore((state) => state.snapshot.sectionRevisions.wallpaper);
-  const rotationMinutes = useSiteContentStore((state) => state.snapshot.sections.preferences.wallpaperRotationMinutes);
+  const preferences = useSiteContentStore((state) => state.snapshot.sections.preferences);
+  const rotationMinutes = preferences.wallpaperRotationMinutes;
+  const overlayOpacity = preferences.wallpaperOverlayOpacity ?? 0.35;
+  const wallpaperBlur = preferences.wallpaperBlur ?? 0;
+  const switchNonce = useMainStore((state) => state.wallpaperSwitchNonce);
   const effectsMode = useVisitorAppearanceStore((state) => state.effectsMode);
   const selectedEffects = useVisitorAppearanceStore((state) => state.selectedEffects);
   const [mobile, setMobile] = useState(() => window.matchMedia("(max-width: 720px)").matches);
@@ -98,7 +104,7 @@ export default function Background({ onLoadComplete }: Props) {
   const assetId = mobile ? wallpaper.mobileAssetId : wallpaper.desktopAssetId;
   const rotationKey = `${wallpaper.source}:${variant}:${assetId || "none"}:${rotationMinutes}`;
   const [rotation, setRotation] = useState({ key: "", tick: 0 });
-  const rotationTick = rotation.key === rotationKey ? rotation.tick : 0;
+  const rotationTick = (rotation.key === rotationKey ? rotation.tick : 0) + switchNonce;
   const [currentUrl, setCurrentUrl] = useState<string | null>(null);
   const [nextUrl, setNextUrl] = useState<string | null>(null);
   const [transitioning, setTransitioning] = useState(false);
@@ -108,6 +114,7 @@ export default function Background({ onLoadComplete }: Props) {
   const currentRef = useRef<string | null>(null);
   const sequence = useRef(0);
   const initialComplete = useRef(false);
+  const lastSwitchNonce = useRef(switchNonce);
   const timers = useRef<number[]>([]);
   const frames = useRef<number[]>([]);
 
@@ -142,9 +149,21 @@ export default function Background({ onLoadComplete }: Props) {
   }, []);
 
   useEffect(() => {
+    const manualSwitch = switchNonce !== lastSwitchNonce.current;
+    lastSwitchNonce.current = switchNonce;
+    if (manualSwitch && wallpaper.source === "bing") {
+      toast.info("Bing 每日壁纸按天自动更新");
+      return;
+    }
+    if (manualSwitch && wallpaper.source === "custom" && !assetId) {
+      toast.info("当前未配置自定义壁纸");
+      return;
+    }
+
     const requestId = ++sequence.current;
     clearTimers();
     const fail = () => {
+      if (manualSwitch) toast.error("壁纸切换失败，请稍后再试");
       if (currentRef.current && (wallpaper.source !== "custom" || rotationTick > 0)) {
         finishInitial();
         return;
@@ -159,6 +178,8 @@ export default function Background({ onLoadComplete }: Props) {
       if (wallpaper.source === "custom") {
         params.set("current", assetId!);
         params.set("cursor", String(rotationTick));
+      } else if (wallpaper.source === "wallhaven" && rotationTick > 0) {
+        params.set("step", String(rotationTick % 20));
       }
       const result = await requestJson<RemoteWallpaper>(`/api/wallpaper?${params}`);
       return result.imageUrl;
@@ -166,6 +187,10 @@ export default function Background({ onLoadComplete }: Props) {
     void resolveUrl().then(async (candidate) => {
       if (requestId !== sequence.current) return;
       if (!candidate) return fail();
+      if (manualSwitch && candidate === currentRef.current) {
+        toast.info("当前没有更多可切换的壁纸");
+        return;
+      }
       const image = await preloadImage(candidate);
       if (requestId !== sequence.current) return;
       if (!image) return fail();
@@ -197,7 +222,7 @@ export default function Background({ onLoadComplete }: Props) {
         frames.current.push(frame1);
       }, 850));
     }).catch(fail);
-  }, [activateSolidFallback, assetId, clearTimers, finishInitial, rotationMinutes, rotationTick, variant, wallpaper.source, wallpaperRevision]);
+  }, [activateSolidFallback, assetId, clearTimers, finishInitial, rotationMinutes, rotationTick, switchNonce, variant, wallpaper.source, wallpaperRevision]);
 
   useEffect(() => {
     if (rotationMinutes <= 0 || (wallpaper.source === "custom" && !assetId)) return;
@@ -263,7 +288,13 @@ export default function Background({ onLoadComplete }: Props) {
 
   useEffect(() => () => { sequence.current += 1; clearTimers(); closeLoadedEffects(); }, [clearTimers]);
 
-  return <div className={`cover${solidFallback ? " solid-fallback" : ""}`}>
+  const coverStyle = {
+    "--wallpaper-overlay-opacity": String(overlayOpacity),
+    "--wallpaper-blur": `${wallpaperBlur}px`,
+    "--wallpaper-scale": wallpaperBlur > 0 ? "1.03" : "1",
+  } as CSSProperties;
+
+  return <div className={`cover${solidFallback ? " solid-fallback" : ""}`} style={coverStyle}>
     {currentUrl && !solidFallback && <img src={currentUrl} referrerPolicy="no-referrer" className={`bg current${transitioning ? " blur-out" : ""}${skipTransition ? " no-transition" : ""}`} alt="" aria-hidden="true" onError={() => activateSolidFallback(++sequence.current)} />}
     {nextUrl && transitioning && <img src={nextUrl} referrerPolicy="no-referrer" className={`bg next${blurringIn ? " blur-in" : ""}`} alt="" aria-hidden="true" />}
     <div className="gray" />

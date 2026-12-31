@@ -26,6 +26,7 @@ export interface MusicCatalog {
 export interface NeteaseLyrics {
   lrc: string;
   yrc: string;
+  tlyric: string;
 }
 
 const isPlaylistItem = (value: unknown): value is PlaylistItem => {
@@ -95,16 +96,19 @@ export const resolveNeteaseLyrics = async (id: string, signal?: AbortSignal): Pr
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
     throw new Error("歌词响应格式无效");
   }
-  const { lrc, yrc } = payload as { lrc?: unknown; yrc?: unknown };
+  const { lrc, yrc, tlyric } = payload as { lrc?: unknown; yrc?: unknown; tlyric?: unknown };
   if (typeof lrc !== "string" || typeof yrc !== "string") {
     throw new Error("歌词响应格式无效");
   }
-  return { lrc, yrc };
+  return { lrc, yrc, tlyric: typeof tlyric === "string" ? tlyric : "" };
 };
 
-export const getHitokoto = async (revision: number, signal?: AbortSignal) => {
-  const response = await fetch(`/api/hitokoto?revision=${revision}`, {
+export const getHitokoto = async (revision: number, signal?: AbortSignal, fresh = false) => {
+  const params = new URLSearchParams({ revision: String(revision) });
+  if (fresh) params.set("fresh", "1");
+  const response = await fetch(`/api/hitokoto?${params}`, {
     headers: { accept: "application/json" },
+    cache: fresh ? "no-store" : "default",
     signal,
   });
   if (!response.ok) throw new Error(`一言接口返回 ${response.status}`);

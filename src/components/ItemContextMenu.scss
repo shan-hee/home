@@ -1,7 +1,7 @@
 .item-context-menu {
   position: fixed;
   z-index: 140;
-  width: 152px;
+  width: 156px;
   padding: 5px;
   border: 1px solid rgba(from currentColor r g b / 0.14);
   border-radius: 7px;
@@ -12,9 +12,15 @@
   box-shadow: 0 12px 34px rgba(0, 0, 0, 0.28);
   animation: fade 0.14s ease both;
 
+  .menu-divider {
+    height: 1px;
+    margin: 4px 6px;
+    background: rgba(from currentColor r g b / 0.12);
+  }
+
   button {
     width: 100%;
-    min-height: 35px;
+    min-height: 34px;
     display: flex;
     align-items: center;
     gap: 9px;
@@ -27,8 +33,13 @@
     text-align: left;
     cursor: pointer;
 
-    &:hover,
-    &:focus-visible {
+    &:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    &:not(:disabled):hover,
+    &:not(:disabled):focus-visible {
       outline: 0;
       background: rgba(from currentColor r g b / 0.1);
     }

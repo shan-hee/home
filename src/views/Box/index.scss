@@ -4,6 +4,8 @@
   height: 80%;
   max-width: 50%;
   position: relative;
+  display: flex;
+  flex-direction: column;
   animation: fade 0.5s;
   overflow: hidden;
 
@@ -12,10 +14,67 @@
     transform: translate3d(0, 0, 0) scale(1);
   }
 
+  .box-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 16px 18px 0 24px;
+    flex-shrink: 0;
+  }
+
+  .box-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    button {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 11px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      background: rgba(from currentColor r g b / 0.06);
+      color: inherit;
+      font-size: 0.82rem;
+      opacity: 0.72;
+      cursor: pointer;
+      transition: background-color 0.2s, opacity 0.2s, border-color 0.2s;
+
+      &:hover,
+      &:focus-visible {
+        outline: 0;
+        opacity: 1;
+        background: rgba(from currentColor r g b / 0.12);
+      }
+
+      &.is-active {
+        opacity: 1;
+        border-color: rgba(from currentColor r g b / 0.2);
+        background: rgba(from currentColor r g b / 0.16);
+        font-weight: 500;
+      }
+
+      .tab-badge {
+        font-style: normal;
+        font-size: 0.7rem;
+        padding: 1px 5px;
+        border-radius: 999px;
+        background: rgba(from currentColor r g b / 0.16);
+      }
+    }
+  }
+
   .close {
-    position: absolute;
-    top: 14px;
-    right: 14px;
+    flex-shrink: 0;
     width: 28px;
     height: 28px;
     padding: 0;
@@ -30,7 +89,7 @@
       opacity 0.3s;
 
     &:hover {
-      transform: scale(1.2);
+      transform: scale(1.16);
     }
 
     &:focus-visible {
@@ -46,9 +105,10 @@
   .content {
     display: flex;
     flex-direction: column;
-    overflow: hidden;
-    padding: 30px;
+    overflow-y: auto;
+    padding: 18px 24px 24px;
     width: 100%;
-    height: 100%;
+    flex: 1;
+    min-height: 0;
   }
 }

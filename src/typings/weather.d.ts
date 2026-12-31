@@ -4,6 +4,10 @@ export interface WeatherApiResponse {
   longitude: number;
   weather: string;
   temperature: number;
+  feelsLike?: number;
+  humidity?: number;
+  tempMax?: number;
+  tempMin?: number;
   winddirection: string;
   windpower: string;
   source: "open-meteo" | "met-norway";

@@ -1,5 +1,5 @@
 import { ArrowRight, BackOne, CloseSmall, Devices, IdCardH, Info, Logout, Music, PictureAlbum, Quote, SettingTwo, Sync } from "@icon-park/react";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError } from "@/services/apiClient";
 import { useAuthStore } from "@/stores/auth";
 import { getAdminOfflineLabel, useAdminOfflineStore } from "@/stores/adminOffline";
@@ -30,12 +30,22 @@ export default function OwnerPanel({ onClose }: { onClose: () => void }) {
   const offlineOwner = status === "offline-owner";
   const [tab, setTab] = useState<Tab>("general");
   const [contentTab, setContentTab] = useState<ContentSettingsView>("general");
+  const [dirtyViews, setDirtyViews] = useState<ContentSettingsView[]>([]);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const focusTimer = useRef<number | null>(null);
+
+  const handleDirtyViewsChange = useCallback((next: ContentSettingsView[]) => {
+    setDirtyViews((current) => {
+      if (current.length === next.length && current.every((item, index) => item === next[index])) {
+        return current;
+      }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     if (!authenticated && status !== "checking") {
@@ -69,7 +79,7 @@ export default function OwnerPanel({ onClose }: { onClose: () => void }) {
 
   const logout = async () => {
     if (loggingOut) return; setLoggingOut(true);
-    try { await logoutAction(); setTab("general"); setContentTab("general"); }
+    try { await logoutAction(); setTab("general"); setContentTab("general"); setDirtyViews([]); }
     catch (reason) { setError(reason instanceof ApiClientError ? reason.message : "退出失败，请稍后再试"); }
     finally { setLoggingOut(false); }
   };
@@ -105,7 +115,21 @@ export default function OwnerPanel({ onClose }: { onClose: () => void }) {
         <nav className="settings-tabs" aria-label="设置分类">
           {tabs.map((item) => {
             const Icon = item.icon;
-            return <button key={item.key} type="button" disabled={offlineOwner && item.key === "security"} className={tab === item.key ? "active" : ""} aria-current={tab === item.key ? "page" : undefined} onClick={() => { setTab(item.key); if (item.key !== "security") setContentTab(item.key); }}><Icon theme="outline" size="19" /><span>{item.label}</span></button>;
+            const hasDraft = item.key !== "security" && dirtyViews.includes(item.key);
+            return (
+              <button
+                key={item.key}
+                type="button"
+                disabled={offlineOwner && item.key === "security"}
+                className={tab === item.key ? "active" : ""}
+                aria-current={tab === item.key ? "page" : undefined}
+                onClick={() => { setTab(item.key); if (item.key !== "security") setContentTab(item.key); }}
+              >
+                <Icon theme="outline" size="19" />
+                <span>{item.label}</span>
+                {hasDraft && <i className="dirty-dot" title="有未保存草稿" aria-label="有未保存草稿" />}
+              </button>
+            );
           })}
         </nav>
         <button type="button" className="sidebar-logout" aria-label="退出登录" title="退出登录" disabled={loggingOut || offlineOwner} onClick={() => void logout()}><Logout theme="outline" size="19" /><span>{offlineOwner ? "离线状态" : loggingOut ? "退出中…" : "退出登录"}</span></button>
@@ -116,8 +140,8 @@ export default function OwnerPanel({ onClose }: { onClose: () => void }) {
           <button type="button" className="icon-button" aria-label="关闭设置" title="关闭设置" onClick={onClose}><CloseSmall theme="outline" size="23" /></button>
         </header>
         <div className="settings-content">
-          <div hidden={tab === "security"}><ContentSettings view={contentTab} /></div>
-          {tab === "security" && <SecuritySettings onLoggedOut={() => { setTab("general"); setContentTab("general"); }} />}
+          <div hidden={tab === "security"}><ContentSettings view={contentTab} onDirtyViewsChange={handleDirtyViewsChange} /></div>
+          {tab === "security" && <SecuritySettings onLoggedOut={() => { setTab("general"); setContentTab("general"); setDirtyViews([]); }} />}
         </div>
       </div>
     </div>

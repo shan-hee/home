@@ -13,6 +13,7 @@ export const siteContentFallback: SiteContentSnapshot = {
     wallpaper: 0,
     preferences: 0,
     hitokoto: 0,
+    countdowns: 0,
   },
   sections: {
     profile: {
@@ -31,10 +32,10 @@ export const siteContentFallback: SiteContentSnapshot = {
       repositoryUrl: "https://github.com/shan-hee/home",
     },
     siteLinks: [
-      { name: "博客", link: "https://blog.ajjj.de/", iconMode: "icon", iconValue: "ri:blogger-fill", iconColor: "#FF4757" }
+      { name: "博客", link: "https://blog.ajjj.de/", iconMode: "icon", iconValue: "ri:blogger-fill", iconColor: "#FF4757" },
     ],
     socialLinks: [
-      { name: "Github", icon: "ri:github-fill", url: "https://github.com/shan-hee" }
+      { name: "Github", icon: "ri:github-fill", url: "https://github.com/shan-hee" },
     ],
     music: {
       server: "netease",
@@ -56,6 +57,9 @@ export const siteContentFallback: SiteContentSnapshot = {
       playerDefaultVolume: 0.3,
       playerDefaultOrder: "list",
       wallpaperRotationMinutes: 0,
+      wallpaperOverlayOpacity: 0.35,
+      wallpaperBlur: 0,
+      defaultSearchEngine: "google",
       weatherLocation: null,
     },
     hitokoto: {
@@ -66,5 +70,6 @@ export const siteContentFallback: SiteContentSnapshot = {
       fallbackText: "这里应该显示一句话",
       fallbackFrom: "shanhee",
     },
+    countdowns: [],
   },
 };

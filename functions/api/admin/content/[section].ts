@@ -11,6 +11,7 @@ import { deleteCachedResponse } from "../../../lib/cache";
 import {
   assetCacheUrl,
   isContentSectionKey,
+  isPrivateSectionKey,
   normalizeContentSection,
   siteConfigCacheUrl,
   UUID_PATTERN,
@@ -102,7 +103,7 @@ export const onRequestPut = async (context: PagesContext) => {
       }));
     }
 
-    if (section === "siteLinks") {
+    if (section === "siteLinks" || section === "privateLinks") {
       const links = content as Array<{ iconMode: "text" | "icon" | "asset"; iconValue: string }>;
       links.filter((link) => link.iconMode === "asset").forEach((link) => retainedSiteIconIds.add(link.iconValue));
       const idsToCheck = [...retainedSiteIconIds];
@@ -117,8 +118,8 @@ export const onRequestPut = async (context: PagesContext) => {
       }
       if (baseRevision > 0) {
         const current = await context.env.DB.prepare(
-          "SELECT content_json FROM content_sections WHERE section_key = 'siteLinks' AND revision = ?",
-        ).bind(baseRevision).first<{ content_json: string }>();
+          "SELECT content_json FROM content_sections WHERE section_key = ? AND revision = ?",
+        ).bind(section, baseRevision).first<{ content_json: string }>();
         if (current) {
           const currentLinks = JSON.parse(current.content_json) as unknown;
           if (Array.isArray(currentLinks)) {
@@ -203,7 +204,7 @@ export const onRequestPut = async (context: PagesContext) => {
       throw new ApiError(409, "CONTENT_CONFLICT", "配置已被其它页面修改，请重新加载");
     }
 
-    if (section === "siteLinks") {
+    if (section === "siteLinks" || section === "privateLinks") {
       const removedIds = [...previousSiteIconIds].filter((id) => !retainedSiteIconIds.has(id));
       if (removedIds.length > 0) {
         const cleanup = (async () => {
@@ -219,7 +220,7 @@ export const onRequestPut = async (context: PagesContext) => {
                 AND NOT EXISTS (
                   SELECT 1
                   FROM content_sections, json_each(content_sections.content_json) AS item
-                  WHERE content_sections.section_key = 'siteLinks'
+                  WHERE content_sections.section_key IN ('siteLinks', 'privateLinks')
                     AND json_extract(item.value, '$.iconMode') = 'asset'
                     AND json_extract(item.value, '$.iconValue') = assets.id
                 )
@@ -240,9 +241,12 @@ export const onRequestPut = async (context: PagesContext) => {
       }
     }
 
-    const cacheDeletes = [deleteCachedResponse(siteConfigCacheUrl(context.request))];
+    const cacheDeletes: Array<Promise<boolean>> = [];
+    if (!isPrivateSectionKey(section)) {
+      cacheDeletes.push(deleteCachedResponse(siteConfigCacheUrl(context.request)));
+    }
     if (section === "profile") cacheDeletes.push(deleteCachedResponse(versionCacheUrl(context.request)));
-    await Promise.all(cacheDeletes);
+    if (cacheDeletes.length > 0) await Promise.all(cacheDeletes);
     return apiResponse(response, requestId);
   } catch (error) {
     return errorResponse(error, requestId);

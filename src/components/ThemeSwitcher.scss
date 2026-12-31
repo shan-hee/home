@@ -11,7 +11,7 @@
   &.is-open,
   &.is-pinned {
     .theme-options {
-      width: 148px;
+      width: 186px;
       opacity: 1;
       visibility: visible;
       pointer-events: auto;
@@ -19,7 +19,7 @@
     }
 
     .effect-options {
-      height: 186px;
+      height: 226px;
       opacity: 1;
       visibility: visible;
       pointer-events: auto;
@@ -126,7 +126,7 @@
     &.is-open,
     &.is-pinned {
       .theme-options {
-        width: 142px;
+        width: 178px;
       }
     }
   }
@@ -140,7 +140,7 @@
   .theme-switcher:focus-within,
   .theme-switcher.is-open,
   .theme-switcher.is-pinned {
-    .effect-options { height: 178px; }
+    .effect-options { height: 214px; }
   }
 }
 

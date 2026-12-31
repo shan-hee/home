@@ -62,6 +62,7 @@ interface NeteaseLyricPayload {
   code?: unknown;
   lrc?: { lyric?: unknown };
   yrc?: { lyric?: unknown };
+  tlyric?: { lyric?: unknown };
 }
 
 interface NeteaseUserPlaylistPayload {
@@ -381,10 +382,11 @@ export const resolveNeteaseLyrics = async (id: string) => {
 
   const lrc = typeof payload.lrc?.lyric === "string" ? payload.lrc.lyric : "";
   const yrc = typeof payload.yrc?.lyric === "string" ? payload.yrc.lyric : "";
+  const tlyric = typeof payload.tlyric?.lyric === "string" ? payload.tlyric.lyric : "";
   if (!lrc && !yrc) {
     throw new ApiError(404, "MUSIC_LYRIC_EMPTY", "这首歌曲暂无歌词");
   }
-  return { lrc, yrc };
+  return { lrc, yrc, tlyric };
 };
 
 export const fetchMusicPlaylist = async ({ server, type, id }: MusicQuery) => {

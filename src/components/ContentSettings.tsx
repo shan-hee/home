@@ -1,13 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CheckSmall, CloseSmall, Download, Refresh, Search, Upload } from "@icon-park/react";
+import { CheckSmall, CloseSmall, Download, LocalPin, Refresh, Search, Upload } from "@icon-park/react";
 import type { MusicPlaylistSummary, PlaylistItem } from "@/api";
 import { ApiClientError, requestJson } from "@/services/apiClient";
 import { useAdminOfflineStore } from "@/stores/adminOffline";
 import { useAuthStore } from "@/stores/auth";
+import { usePrivateContentStore } from "@/stores/privateContent";
 import { useSiteContentStore } from "@/stores/siteContent";
 import ThemedSelect from "@/components/ThemedSelect";
-import type { MusicContentConfig, SiteContentSections, SiteContentSnapshot } from "@/typings/siteContent";
+import type {
+  AdminContentSnapshot,
+  AllContentSections,
+  MusicContentConfig,
+  SearchEngineId,
+  SiteContentSections,
+  SiteContentSnapshot,
+} from "@/typings/siteContent";
+import { compressWallpaperToWebp } from "@/utils/imageCompress";
 import { checkForUpdate, type UpdateResult } from "@/utils/updatecheck";
 import packageInfo from "@/../package.json";
 import "@/components/ContentSettings.scss";
@@ -55,6 +64,47 @@ type UpdateCheckState = {
   status: "idle" | "loading" | "up-to-date" | "available" | "error";
   message: string;
   result: UpdateResult | null;
+};
+
+interface GeocodeCandidate {
+  id: string;
+  city: string;
+  region: string;
+  latitude: number;
+  longitude: number;
+}
+
+interface BackupPreview {
+  fileName: string;
+  exportedAt: string;
+  sections: Partial<AllContentSections>;
+  summary: Array<{ key: string; label: string; detail: string }>;
+}
+
+const BACKUP_SECTION_LABELS: Record<keyof AllContentSections, string> = {
+  profile: "站点资料",
+  siteLinks: "公开导航",
+  privateLinks: "私密导航",
+  socialLinks: "社交链接",
+  music: "音乐配置",
+  wallpaper: "壁纸配置",
+  preferences: "全局偏好",
+  hitokoto: "一言配置",
+  countdowns: "倒数日",
+  ownerNotes: "便签待办",
+};
+
+const summarizeBackupSection = (key: keyof AllContentSections, value: unknown): string => {
+  if (key === "siteLinks" || key === "privateLinks" || key === "socialLinks" || key === "countdowns") {
+    return Array.isArray(value) ? `${value.length} 项` : "数据异常";
+  }
+  if (key === "ownerNotes" && value && typeof value === "object") {
+    const notes = value as { text?: string; todos?: unknown[] };
+    const todos = Array.isArray(notes.todos) ? notes.todos.length : 0;
+    const chars = typeof notes.text === "string" ? notes.text.length : 0;
+    return `${todos} 条待办 · ${chars} 字便签`;
+  }
+  return "将覆盖当前配置";
 };
 
 const keys: Section[] = ["profile", "siteLinks", "socialLinks", "music", "wallpaper", "preferences", "hitokoto"];
@@ -132,7 +182,13 @@ const viewCopy: Record<ContentSettingsView, { heading: string; description: stri
 
 const isPresetRotation = (minutes: number) => rotationPresets.includes(minutes as typeof rotationPresets[number]);
 
-export default function ContentSettings({ view }: { view: ContentSettingsView }) {
+export default function ContentSettings({
+  view,
+  onDirtyViewsChange,
+}: {
+  view: ContentSettingsView;
+  onDirtyViewsChange?: (views: ContentSettingsView[]) => void;
+}) {
   const authStatus = useAuthStore((state) => state.status);
   const expire = useAuthStore((state) => state.expireSession);
   const refresh = useSiteContentStore((state) => state.refresh);
@@ -164,6 +220,16 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
   const [musicPlaylistFilter, setMusicPlaylistFilter] = useState("");
   const [musicPlaylistPosition, setMusicPlaylistPosition] = useState<MusicPlaylistPosition | null>(null);
   const [updateCheck, setUpdateCheck] = useState<UpdateCheckState>(initialUpdateCheck);
+  const [compressWebp, setCompressWebp] = useState(true);
+  const [compressMaxDim, setCompressMaxDim] = useState("2560");
+  const [geocodeStatus, setGeocodeStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
+  const [geocodeMessage, setGeocodeMessage] = useState("");
+  const [geocodeResults, setGeocodeResults] = useState<GeocodeCandidate[]>([]);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupMessage, setBackupMessage] = useState<{ text: string; error: boolean }>({ text: "", error: false });
+  const [backupWarnings, setBackupWarnings] = useState<string[]>([]);
+  const [backupPreview, setBackupPreview] = useState<BackupPreview | null>(null);
+  const [dropMissingAssets, setDropMissingAssets] = useState(true);
   const musicPreviewRequest = useRef(0);
   const musicPlaylistSelect = useRef<HTMLDivElement>(null);
   const musicPlaylistDropdown = useRef<HTMLDivElement>(null);
@@ -375,7 +441,24 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
     }
   };
 
-  const dirty = (section: Section) => Boolean(snapshot) && JSON.stringify(snapshot!.sections[section]) !== JSON.stringify(drafts?.[section]);
+  const dirty = useCallback(
+    (section: Section) => Boolean(snapshot) && JSON.stringify(snapshot!.sections[section]) !== JSON.stringify(drafts?.[section]),
+    [drafts, snapshot],
+  );
+
+  const dirtyViews = useMemo<ContentSettingsView[]>(() => {
+    const list: ContentSettingsView[] = [];
+    if (dirty("preferences")) list.push("general");
+    if (dirty("wallpaper")) list.push("wallpaper");
+    if (dirty("profile")) list.push("profile");
+    if (dirty("music")) list.push("music");
+    if (dirty("hitokoto")) list.push("hitokoto");
+    return list;
+  }, [dirty]);
+
+  useEffect(() => {
+    onDirtyViewsChange?.(dirtyViews);
+  }, [dirtyViews, onDirtyViewsChange]);
   const discard = async (section: Section) => {
     if (!snapshot) return;
     await discardSection(section);
@@ -398,17 +481,148 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
       return;
     }
     setAssetBusy(true); setAssetMessage("");
-    const body = new FormData(); body.set("variant", variant); body.set("file", file);
     try {
+      let uploadFile = file;
+      let compressionNote = "";
+      if (compressWebp) {
+        const maxDim = Number(compressMaxDim) || 0;
+        const result = await compressWallpaperToWebp(file, maxDim);
+        if (result.compressed) {
+          uploadFile = result.file;
+          compressionNote = `（已转为 WebP：${formatSize(result.originalBytes)} → ${formatSize(result.finalBytes)}）`;
+        }
+      }
+      const body = new FormData(); body.set("variant", variant); body.set("file", uploadFile);
       const response = await fetch("/api/admin/assets", { method: "POST", body, credentials: "same-origin" });
       if (response.status === 401) expire();
       const payload = await response.json().catch(() => ({})) as { asset?: AssetRecord; error?: { message?: string } };
       if (!response.ok || !payload.asset) throw new Error(payload.error?.message || "上传失败");
       setAssets((current) => [payload.asset!, ...current]);
-      setAssetMessage("壁纸已上传，点击卡片上的勾选按钮即可应用");
+      setAssetMessage(`壁纸已上传${compressionNote}，点击卡片上的勾选按钮即可应用`);
     } catch (reason) {
       setAssetMessage(reason instanceof Error ? reason.message : "壁纸上传失败");
     } finally { setAssetBusy(false); }
+  };
+
+  const searchCity = async () => {
+    if (!drafts || offline || geocodeStatus === "loading") return;
+    const query = drafts.preferences.weatherLocation?.city.trim() || "";
+    if (!query) {
+      setGeocodeStatus("error");
+      setGeocodeMessage("请先输入要搜索的城市名称");
+      setGeocodeResults([]);
+      return;
+    }
+    setGeocodeStatus("loading");
+    setGeocodeMessage("正在检索城市坐标…");
+    try {
+      const result = await requestJson<{ results: GeocodeCandidate[] }>(`/api/admin/geocode?q=${encodeURIComponent(query)}`);
+      setGeocodeResults(result.results);
+      setGeocodeStatus("done");
+      setGeocodeMessage(result.results.length ? `找到 ${result.results.length} 个匹配城市，点击自动填充经纬度` : "未找到匹配城市，请尝试更具体的地名");
+    } catch (reason) {
+      if (reason instanceof ApiClientError && reason.status === 401) expire();
+      setGeocodeStatus("error");
+      setGeocodeMessage(reason instanceof ApiClientError ? reason.message : "城市搜索暂时不可用");
+      setGeocodeResults([]);
+    }
+  };
+
+  const exportBackup = async () => {
+    if (offline || backupBusy) return;
+    setBackupBusy(true);
+    setBackupMessage({ text: "", error: false });
+    setBackupWarnings([]);
+    try {
+      const payload = await requestJson<Record<string, unknown>>("/api/admin/backup");
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const stamp = new Date().toISOString().slice(0, 10);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `home-backup-${stamp}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setBackupMessage({ text: "整站配置备份已导出（含公开与私密分区）", error: false });
+    } catch (reason) {
+      if (reason instanceof ApiClientError && reason.status === 401) expire();
+      setBackupMessage({ text: reason instanceof ApiClientError ? reason.message : "导出备份失败", error: true });
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const parseBackupFile = async (file: File | undefined) => {
+    if (!file) return;
+    setBackupWarnings([]);
+    setBackupMessage({ text: "", error: false });
+    try {
+      const raw = await file.text();
+      const parsed = JSON.parse(raw) as { exportedAt?: unknown; sections?: unknown };
+      if (!parsed || typeof parsed !== "object" || !parsed.sections || typeof parsed.sections !== "object" || Array.isArray(parsed.sections)) {
+        throw new Error("备份文件格式无效：缺少 sections 字段");
+      }
+      const rawSections = parsed.sections as Record<string, unknown>;
+      const validKeys = (Object.keys(BACKUP_SECTION_LABELS) as Array<keyof AllContentSections>)
+        .filter((key) => Object.prototype.hasOwnProperty.call(rawSections, key));
+      if (validKeys.length === 0) {
+        throw new Error("备份文件中没有识别到有效的配置分区");
+      }
+      const filteredSections: Partial<AllContentSections> = {};
+      validKeys.forEach((key) => {
+        (filteredSections as Record<string, unknown>)[key] = rawSections[key];
+      });
+      setBackupPreview({
+        fileName: file.name,
+        exportedAt: typeof parsed.exportedAt === "string" ? parsed.exportedAt : "",
+        sections: filteredSections,
+        summary: validKeys.map((key) => ({
+          key,
+          label: BACKUP_SECTION_LABELS[key],
+          detail: summarizeBackupSection(key, rawSections[key]),
+        })),
+      });
+    } catch (reason) {
+      setBackupPreview(null);
+      setBackupMessage({ text: reason instanceof Error ? reason.message : "无法解析该 JSON 文件", error: true });
+    }
+  };
+
+  const confirmImportBackup = async () => {
+    if (!backupPreview || offline || backupBusy) return;
+    setBackupBusy(true);
+    setBackupMessage({ text: "", error: false });
+    setBackupWarnings([]);
+    try {
+      const result = await requestJson<{
+        importedSections: string[];
+        warnings: string[];
+        snapshot: AdminContentSnapshot;
+      }>("/api/admin/backup", {
+        method: "POST",
+        body: JSON.stringify({
+          sections: backupPreview.sections,
+          dropMissingAssets,
+        }),
+      });
+      await Promise.all(keys.map((section) => discardSection(section)));
+      usePrivateContentStore.getState().applyAdminSnapshot(result.snapshot);
+      await restoreDrafts(result.snapshot);
+      void refresh(true);
+      setBackupPreview(null);
+      setBackupWarnings(result.warnings || []);
+      setBackupMessage({
+        text: `已成功导入 ${result.importedSections.length} 个配置分区并刷新全站数据`,
+        error: false,
+      });
+    } catch (reason) {
+      if (reason instanceof ApiClientError && reason.status === 401) expire();
+      setBackupMessage({ text: reason instanceof ApiClientError ? reason.message : "导入备份失败", error: true });
+    } finally {
+      setBackupBusy(false);
+    }
   };
 
   const deleteAsset = async (asset: AssetRecord) => {
@@ -584,6 +798,27 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
   };
 
   const renderCustomWallpapers = () => <>
+    <div className="wallpaper-compress-bar">
+      <label className="compress-toggle">
+        <input type="checkbox" checked={compressWebp} onChange={(event) => setCompressWebp(event.target.checked)} />
+        <span>上传前自动压缩为 WebP</span>
+      </label>
+      {compressWebp && (
+        <div className="compress-dim-select">
+          <span>最大边长</span>
+          <ThemedSelect
+            ariaLabel="壁纸最大边长"
+            value={compressMaxDim}
+            options={[
+              { value: "2560", label: "2560 px" },
+              { value: "3840", label: "3840 px" },
+              { value: "0", label: "保持原尺寸" },
+            ]}
+            onChange={setCompressMaxDim}
+          />
+        </div>
+      )}
+    </div>
     <div className="wallpaper-upload-row">{(["desktop", "mobile"] as const).map((variant) => <label key={variant} className="upload-button"><Upload theme="outline" size="18" /><span>{variant === "desktop" ? "上传桌面壁纸" : "上传移动端壁纸"}</span><input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={offline || assetBusy} onChange={(event) => { void uploadAsset(variant, event.target.files?.[0]); event.currentTarget.value = ""; }} /></label>)}</div>
     {displayedAssetMessage && <p className="asset-message">{displayedAssetMessage}</p>}
     {(["desktop", "mobile"] as const).map((variant) => <div key={variant} className="asset-group"><strong>{variant === "desktop" ? "桌面端" : "移动端"}</strong><div className="wallpaper-card-grid"><WallpaperCard title="纯色背景" subtitle={variant === "desktop" ? "桌面端" : "移动端"} selected={drafts.wallpaper.source === "custom" && !selectedWallpaperId(drafts.wallpaper, variant)} onApply={() => applyCustomWallpaper(variant, null)} />{assetOptions(variant).map((asset) => <WallpaperCard key={asset.id} title={asset.originalName} subtitle={variant === "desktop" ? "桌面端" : "移动端"} imageUrl={asset.url} downloadUrl={assetDownloadUrl(asset)} downloadName={asset.originalName} selected={drafts.wallpaper.source === "custom" && selectedWallpaperId(drafts.wallpaper, variant) === asset.id} onPreview={() => openAssetPreview(asset)} onApply={() => applyCustomWallpaper(variant, asset.id)} onDelete={asset.createdAt ? () => void deleteAsset(asset) : undefined} deleteDisabledReason={assetDeleteDisabledReason(asset)} />)}</div></div>)}
@@ -688,9 +923,82 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
           update((draft) => { draft.preferences.wallpaperRotationMinutes = parsed; });
         }
       }} /></label>}
-      <label>天气城市<input value={preferences.weatherLocation?.city || ""} placeholder="留空使用访问者 IP 粗定位" onChange={(event) => update((draft) => { const city = event.target.value; draft.preferences.weatherLocation = city ? { city, latitude: draft.preferences.weatherLocation?.latitude || 0, longitude: draft.preferences.weatherLocation?.longitude || 0 } : null; })} /></label>
-      <label>纬度<input type="number" min="-90" max="90" step="0.01" disabled={!preferences.weatherLocation} value={preferences.weatherLocation?.latitude ?? ""} onChange={(event) => update((draft) => { if (draft.preferences.weatherLocation) draft.preferences.weatherLocation.latitude = Number(event.target.value); })} /></label>
-      <label>经度<input type="number" min="-180" max="180" step="0.01" disabled={!preferences.weatherLocation} value={preferences.weatherLocation?.longitude ?? ""} onChange={(event) => update((draft) => { if (draft.preferences.weatherLocation) draft.preferences.weatherLocation.longitude = Number(event.target.value); })} /></label>
+      <div className="form-field"><span>默认搜索引擎（Ctrl+K）</span><ThemedSelect ariaLabel="默认搜索引擎" value={preferences.defaultSearchEngine ?? "google"} options={[{ value: "google", label: "Google" }, { value: "bing", label: "Bing" }, { value: "baidu", label: "百度" }, { value: "duckduckgo", label: "DuckDuckGo" }, { value: "github", label: "GitHub" }]} onChange={(value) => update((draft) => { draft.preferences.defaultSearchEngine = value as SearchEngineId; })} /></div>
+      <label className="range-field">
+        <span className="range-label"><span>背景遮罩浓度</span><strong>{Math.round((preferences.wallpaperOverlayOpacity ?? 0.35) * 100)}%</strong></span>
+        <input type="range" min="0" max="0.85" step="0.05" value={preferences.wallpaperOverlayOpacity ?? 0.35} onChange={(event) => update((draft) => { draft.preferences.wallpaperOverlayOpacity = Number(event.target.value); })} />
+      </label>
+      <label className="range-field">
+        <span className="range-label"><span>背景模糊度</span><strong>{preferences.wallpaperBlur ?? 0} px</strong></span>
+        <input type="range" min="0" max="24" step="1" value={preferences.wallpaperBlur ?? 0} onChange={(event) => update((draft) => { draft.preferences.wallpaperBlur = Number(event.target.value); })} />
+      </label>
+      <label className="wide">
+        天气城市（支持搜索自动填坐标）
+        <span className="music-query-control">
+          <input
+            value={preferences.weatherLocation?.city || ""}
+            placeholder="留空使用访问者 IP 粗定位；输入城市名后可点击右侧检索"
+            onChange={(event) => {
+              const city = event.target.value;
+              setGeocodeResults([]);
+              setGeocodeMessage("");
+              update((draft) => {
+                draft.preferences.weatherLocation = city
+                  ? { city, latitude: draft.preferences.weatherLocation?.latitude || 0, longitude: draft.preferences.weatherLocation?.longitude || 0 }
+                  : null;
+              });
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void searchCity();
+              }
+            }}
+          />
+          <button
+            type="button"
+            title={offline ? "离线时无法搜索城市" : "检索城市坐标"}
+            aria-label="检索城市坐标"
+            disabled={offline || geocodeStatus === "loading" || !preferences.weatherLocation?.city.trim()}
+            onClick={() => void searchCity()}
+          >
+            <Search theme="outline" size="18" />
+          </button>
+        </span>
+      </label>
+      {(geocodeMessage || geocodeResults.length > 0) && (
+        <div className="wide geocode-box" aria-live="polite">
+          {geocodeMessage && <small className={geocodeStatus === "error" ? "is-error" : undefined}>{geocodeMessage}</small>}
+          {geocodeResults.length > 0 && (
+            <div className="geocode-list">
+              {geocodeResults.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    update((draft) => {
+                      draft.preferences.weatherLocation = {
+                        city: item.city,
+                        latitude: item.latitude,
+                        longitude: item.longitude,
+                      };
+                    });
+                    setGeocodeResults([]);
+                    setGeocodeMessage(`已填充「${item.city}」（${item.latitude}, ${item.longitude}）`);
+                    setGeocodeStatus("done");
+                  }}
+                >
+                  <LocalPin theme="outline" size={14} />
+                  <span><strong>{item.city}</strong>{item.region ? ` · ${item.region}` : ""}</span>
+                  <em>{item.latitude}, {item.longitude}</em>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      <label>纬度<input type="number" min="-90" max="90" step="0.0001" disabled={!preferences.weatherLocation} value={preferences.weatherLocation?.latitude ?? ""} onChange={(event) => update((draft) => { if (draft.preferences.weatherLocation) draft.preferences.weatherLocation.latitude = Number(event.target.value); })} /></label>
+      <label>经度<input type="number" min="-180" max="180" step="0.0001" disabled={!preferences.weatherLocation} value={preferences.weatherLocation?.longitude ?? ""} onChange={(event) => update((draft) => { if (draft.preferences.weatherLocation) draft.preferences.weatherLocation.longitude = Number(event.target.value); })} /></label>
     </div><SaveRow state={saveStates.preferences} dirty={dirty("preferences")} saveDisabled={customRotationMode && (!Number.isInteger(Number(customRotationInput)) || Number(customRotationInput) < 1 || Number(customRotationInput) > 10080)} onSave={() => void save("preferences")} onDiscard={() => void discard("preferences")} /></div>;
 
     if (view === "wallpaper") return <div className="admin-section">
@@ -716,6 +1024,67 @@ export default function ContentSettings({ view }: { view: ContentSettingsView })
       <section className={`about-card update-card is-${updateCheck.status}`} aria-live="polite">
         <header><div><strong>版本更新</strong><small>{updateCheck.message}</small></div><button type="button" disabled={offline || dirty("profile") || updateCheck.status === "loading"} onClick={() => void runUpdateCheck()}><Refresh theme="outline" size="17" /><span>{updateCheck.status === "loading" ? "检查中…" : "检查更新"}</span></button></header>
         {updateCheck.result?.status === "available" && <a className="release-link" href={updateCheck.result.releaseUrl} target="_blank" rel="noopener noreferrer">前往 GitHub 查看 {updateCheck.result.latestVersion}{updateCheck.result.prerelease ? " 预发行版" : ""}</a>}
+      </section>
+      <section className="about-card backup-card" aria-live="polite">
+        <header>
+          <div>
+            <strong>整站配置备份与导入</strong>
+            <small>包含全部公开与私密分区（不含 R2 图片文件本身与登录会话）</small>
+          </div>
+          <div className="backup-actions">
+            <button type="button" disabled={offline || backupBusy} onClick={() => void exportBackup()}>
+              <Download theme="outline" size="16" />
+              <span>导出 JSON</span>
+            </button>
+            <label className={`backup-import-btn${offline || backupBusy ? " is-disabled" : ""}`}>
+              <Upload theme="outline" size="16" />
+              <span>导入备份</span>
+              <input
+                type="file"
+                accept="application/json,.json"
+                disabled={offline || backupBusy}
+                onChange={(event) => {
+                  void parseBackupFile(event.target.files?.[0]);
+                  event.currentTarget.value = "";
+                }}
+              />
+            </label>
+          </div>
+        </header>
+        {backupPreview && (
+          <div className="backup-preview">
+            <div className="backup-preview-head">
+              <strong>待导入：{backupPreview.fileName}</strong>
+              {backupPreview.exportedAt && <small>导出于 {backupPreview.exportedAt.slice(0, 19).replace("T", " ")}</small>}
+            </div>
+            <ul className="backup-preview-list">
+              {backupPreview.summary.map((item) => (
+                <li key={item.key}>
+                  <span>{item.label}</span>
+                  <small>{item.detail}</small>
+                </li>
+              ))}
+            </ul>
+            <label className="backup-option">
+              <input type="checkbox" checked={dropMissingAssets} onChange={(event) => setDropMissingAssets(event.target.checked)} />
+              <span>自动忽略或降级当前环境缺失的 R2 壁纸/图标资源</span>
+            </label>
+            <div className="backup-preview-footer">
+              <button type="button" disabled={backupBusy} onClick={() => setBackupPreview(null)}>取消</button>
+              <button type="button" className="primary" disabled={backupBusy} onClick={() => void confirmImportBackup()}>
+                {backupBusy ? "导入中…" : `确认导入（${backupPreview.summary.length} 个分区）`}
+              </button>
+            </div>
+          </div>
+        )}
+        {backupMessage.text && (
+          <p className={`backup-message${backupMessage.error ? " is-error" : ""}`}>{backupMessage.text}</p>
+        )}
+        {backupWarnings.length > 0 && (
+          <ul className="backup-warnings">
+            {backupWarnings.map((warning, idx) => <li key={idx}>{warning}</li>)}
+          </ul>
+        )}
       </section>
     </div>;
 

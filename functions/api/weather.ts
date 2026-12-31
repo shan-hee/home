@@ -18,9 +18,15 @@ type PagesContext = {
 interface OpenMeteoResponse {
   current?: {
     temperature_2m?: number;
+    apparent_temperature?: number;
+    relative_humidity_2m?: number;
     weather_code?: number;
     wind_speed_10m?: number;
     wind_direction_10m?: number;
+  };
+  daily?: {
+    temperature_2m_max?: number[];
+    temperature_2m_min?: number[];
   };
 }
 
@@ -31,6 +37,7 @@ interface MetNorwayResponse {
         instant?: {
           details?: {
             air_temperature?: number;
+            relative_humidity?: number;
             wind_speed?: number;
             wind_from_direction?: number;
           };
@@ -55,6 +62,10 @@ interface WeatherObservation {
   longitude: number;
   weather: string;
   temperature: number;
+  feelsLike?: number;
+  humidity?: number;
+  tempMax?: number;
+  tempMin?: number;
   winddirection: string;
   windpower: string;
   source: "open-meteo" | "met-norway";
@@ -179,7 +190,9 @@ const loadOpenMeteo = async (location: { latitude: number; longitude: number }):
   const params = new URLSearchParams({
     latitude: location.latitude.toFixed(4),
     longitude: location.longitude.toFixed(4),
-    current: "temperature_2m,weather_code,wind_speed_10m,wind_direction_10m",
+    current: "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m",
+    daily: "temperature_2m_max,temperature_2m_min",
+    forecast_days: "1",
     wind_speed_unit: "ms",
     timezone: "auto",
   });
@@ -189,6 +202,10 @@ const loadOpenMeteo = async (location: { latitude: number; longitude: number }):
   const weatherCode = toNumber(current?.weather_code);
   const windSpeed = toNumber(current?.wind_speed_10m);
   const windDirection = toNumber(current?.wind_direction_10m);
+  const feelsLike = toNumber(current?.apparent_temperature);
+  const humidity = toNumber(current?.relative_humidity_2m);
+  const tempMax = toNumber(data.daily?.temperature_2m_max?.[0]);
+  const tempMin = toNumber(data.daily?.temperature_2m_min?.[0]);
 
   if (temperature === null || weatherCode === null || windSpeed === null || windDirection === null) {
     throw new Error("Open-Meteo 响应字段不完整");
@@ -199,6 +216,10 @@ const loadOpenMeteo = async (location: { latitude: number; longitude: number }):
     longitude: location.longitude,
     weather: weatherCodeMap[weatherCode] || "未知天气",
     temperature: Math.round(temperature),
+    ...(feelsLike !== null ? { feelsLike: Math.round(feelsLike) } : {}),
+    ...(humidity !== null ? { humidity: Math.round(humidity) } : {}),
+    ...(tempMax !== null ? { tempMax: Math.round(tempMax) } : {}),
+    ...(tempMin !== null ? { tempMin: Math.round(tempMin) } : {}),
     winddirection: getWindDirection(windDirection),
     windpower: getWindLevel(windSpeed),
     source: "open-meteo",
@@ -214,6 +235,7 @@ const loadMetNorway = async (location: { latitude: number; longitude: number }):
   const point = data.properties?.timeseries?.[0];
   const details = point?.data?.instant?.details;
   const temperature = toNumber(details?.air_temperature);
+  const humidity = toNumber(details?.relative_humidity);
   const windSpeed = toNumber(details?.wind_speed);
   const windDirection = toNumber(details?.wind_from_direction);
   const symbolCode = point?.data?.next_1_hours?.summary?.symbol_code
@@ -229,6 +251,7 @@ const loadMetNorway = async (location: { latitude: number; longitude: number }):
     longitude: location.longitude,
     weather: metSymbolMap[symbol] || "未知天气",
     temperature: Math.round(temperature),
+    ...(humidity !== null ? { humidity: Math.round(humidity) } : {}),
     winddirection: getWindDirection(windDirection),
     windpower: getWindLevel(windSpeed),
     source: "met-norway",
@@ -241,7 +264,7 @@ export const onRequestGet = async (context: PagesContext) => {
   try {
     const location = resolveLocation(context.request);
     const cacheUrl = new URL(
-      `/__edge-cache/weather-v3?latitude=${cacheCoordinate(location.latitude)}&longitude=${cacheCoordinate(location.longitude)}`,
+      `/__edge-cache/weather-v4?latitude=${cacheCoordinate(location.latitude)}&longitude=${cacheCoordinate(location.longitude)}`,
       context.request.url,
     ).toString();
     const cached = await cachedResponse(cacheUrl, 900, context, async () => {

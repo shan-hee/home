@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
-import { Bug, Effects, Lamp, Moon, Planet, Pushpin, Snowflake, Sun, System, Time } from "@icon-park/react";
+import { Bug, Effects, Lamp, Moon, Picture, Planet, Pushpin, Search, Snowflake, Sun, System, Time } from "@icon-park/react";
+import { useMainStore } from "@/stores/main";
+import { useSiteContentStore } from "@/stores/siteContent";
 import { useVisitorAppearanceStore } from "@/stores/visitorAppearance";
 import type { BackgroundEffect, ThemePreference } from "@/typings/store";
 import "@/components/ThemeSwitcher.scss";
@@ -26,6 +28,9 @@ export default function ThemeSwitcher() {
   const effectsMode = useVisitorAppearanceStore((state) => state.effectsMode);
   const selectedEffects = useVisitorAppearanceStore((state) => state.selectedEffects);
   const update = useVisitorAppearanceStore((state) => state.update);
+  const wallpaperSource = useSiteContentStore((state) => state.snapshot.sections.wallpaper.source);
+  const triggerWallpaperSwitch = useMainStore((state) => state.triggerWallpaperSwitch);
+  const patchMain = useMainStore((state) => state.patch);
   const [pinned, setPinned] = useState(false);
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLElement>(null);
@@ -57,7 +62,7 @@ export default function ThemeSwitcher() {
   };
 
   return (
-    <nav ref={container} className={`theme-switcher${pinned ? " is-pinned" : ""}${open ? " is-open" : ""}`} aria-label="主题与背景特效">
+    <nav ref={container} className={`theme-switcher${pinned ? " is-pinned" : ""}${open ? " is-open" : ""}`} aria-label="快捷工具、主题与背景特效">
       <div className="theme-row">
         <button
           type="button"
@@ -70,6 +75,15 @@ export default function ThemeSwitcher() {
           <CurrentIcon theme="outline" size="22" fill="currentColor" />
         </button>
         <div className="theme-options">
+          <button
+            type="button"
+            className="switcher-option"
+            aria-label="打开快捷命令与搜索面板"
+            title="快捷搜索与命令 (Ctrl+K)"
+            onClick={() => patchMain({ commandPaletteOpen: true })}
+          >
+            <Search theme="outline" size="19" fill="currentColor" />
+          </button>
           <button type="button" className={`switcher-option${pinned ? " is-active" : ""}`} aria-label={pinned ? "取消固定展开" : "固定展开"} title={pinned ? "取消固定展开" : "固定展开"} aria-pressed={pinned} onClick={(event) => { setPinned(!pinned); setOpen(!pinned); if (pinned) event.currentTarget.blur(); }}>
             <Pushpin theme={pinned ? "filled" : "outline"} size="19" fill="currentColor" />
           </button>
@@ -80,7 +94,18 @@ export default function ThemeSwitcher() {
           })}
         </div>
       </div>
-      <div className="effect-options" role="group" aria-label="背景特效">
+      <div className="effect-options" role="group" aria-label="背景特效与壁纸">
+        {wallpaperSource !== "bing" && (
+          <button
+            type="button"
+            className="switcher-option"
+            aria-label="切换下一张壁纸"
+            title="换一张壁纸"
+            onClick={triggerWallpaperSwitch}
+          >
+            <Picture theme="outline" size="20" fill="currentColor" />
+          </button>
+        )}
         <button type="button" className={`switcher-option${effectsMode === "auto" ? " is-active" : ""}`} aria-label={effectsMode === "auto" ? "关闭自动特效" : "启用自动特效"} title="自动特效" aria-pressed={effectsMode === "auto"} onClick={() => update({ effectsMode: effectsMode === "auto" ? "off" : "auto", selectedEffects: [] })}>
           <Effects theme="outline" size="20" fill="currentColor" />
         </button>

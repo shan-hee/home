@@ -35,9 +35,19 @@ const platformName = () => {
   return "当前设备";
 };
 
-const ensureAdminOfflineInitialized = () => {
+const ensureAdminRuntimeInitialized = (mode: "online" | "offline") => {
   void import("@/stores/adminOffline").then(({ useAdminOfflineStore }) => {
     useAdminOfflineStore.getState().initialize();
+  });
+  void import("@/stores/privateContent").then(({ usePrivateContentStore }) => {
+    if (mode === "online") void usePrivateContentStore.getState().loadFromServer();
+    else void usePrivateContentStore.getState().loadFromCache();
+  });
+};
+
+const clearPrivateRuntime = () => {
+  void import("@/stores/privateContent").then(({ usePrivateContentStore }) => {
+    usePrivateContentStore.getState().clear();
   });
 };
 
@@ -54,6 +64,7 @@ interface AuthStore {
   logout: () => Promise<void>;
   logoutAll: () => Promise<void>;
   expireSession: () => void;
+  updateDeviceName: (name: string) => void;
 }
 
 export const useAuthStore = create<AuthStore>()(subscribeWithSelector((set, get) => ({
@@ -68,7 +79,8 @@ export const useAuthStore = create<AuthStore>()(subscribeWithSelector((set, get)
       device: response.authenticated && response.device ? response.device : null,
       expiresAt: response.authenticated ? response.expiresAt || null : null,
     });
-    if (response.authenticated) ensureAdminOfflineInitialized();
+    if (response.authenticated) ensureAdminRuntimeInitialized("online");
+    else clearPrivateRuntime();
   },
   initialize: () => {
     if (get().initializePromise) return get().initializePromise!;
@@ -106,7 +118,7 @@ export const useAuthStore = create<AuthStore>()(subscribeWithSelector((set, get)
         const remembered = await readRememberedOwner();
         if (remembered) {
           set({ status: "offline-owner", device: { id: remembered.deviceId, name: remembered.deviceName }, expiresAt: remembered.expiresAt });
-          ensureAdminOfflineInitialized();
+          ensureAdminRuntimeInitialized("offline");
           return true;
         }
         get().applySession({ authenticated: false });
@@ -141,4 +153,13 @@ export const useAuthStore = create<AuthStore>()(subscribeWithSelector((set, get)
     await forgetOwner();
   },
   expireSession: () => { get().applySession({ authenticated: false }); void forgetOwner(); },
+  updateDeviceName: (name) => {
+    const current = get();
+    if (!current.device) return;
+    const nextDevice = { ...current.device, name };
+    set({ device: nextDevice });
+    if (current.expiresAt) {
+      void rememberOwner({ deviceId: nextDevice.id, deviceName: nextDevice.name, expiresAt: current.expiresAt });
+    }
+  },
 })));

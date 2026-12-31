@@ -70,7 +70,7 @@ export const cleanupExpiredData = async (env: AppEnvironment) => {
       AND NOT EXISTS (
         SELECT 1
         FROM content_sections, json_each(content_sections.content_json) AS item
-        WHERE content_sections.section_key = 'siteLinks'
+        WHERE content_sections.section_key IN ('siteLinks', 'privateLinks')
           AND json_extract(item.value, '$.iconMode') = 'asset'
           AND json_extract(item.value, '$.iconValue') = assets.id
       )
@@ -85,7 +85,7 @@ export const cleanupExpiredData = async (env: AppEnvironment) => {
         AND NOT EXISTS (
           SELECT 1
           FROM content_sections, json_each(content_sections.content_json) AS item
-          WHERE content_sections.section_key = 'siteLinks'
+          WHERE content_sections.section_key IN ('siteLinks', 'privateLinks')
             AND json_extract(item.value, '$.iconMode') = 'asset'
             AND json_extract(item.value, '$.iconValue') = assets.id
         )

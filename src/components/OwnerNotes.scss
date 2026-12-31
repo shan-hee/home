@@ -1,0 +1,215 @@
+.owner-notes {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+
+  .notes-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+
+    .title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 1.04rem;
+
+      .i-icon {
+        display: inline-flex;
+        align-items: center;
+      }
+    }
+
+    .private-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px dashed rgba(from currentColor r g b / 0.25);
+      font-size: 0.72rem;
+      opacity: 0.78;
+    }
+  }
+
+  .notes-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .block-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.8rem;
+    opacity: 0.82;
+
+    .text-btn {
+      border: 0;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: transparent;
+      color: inherit;
+      font-size: 0.74rem;
+      opacity: 0.75;
+      cursor: pointer;
+
+      &:hover {
+        opacity: 1;
+        background: rgba(from currentColor r g b / 0.1);
+      }
+    }
+
+    .memo-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.72rem;
+
+      .save-btn {
+        border: 0;
+        padding: 4px 10px;
+        border-radius: 6px;
+        background: rgba(from currentColor r g b / 0.16);
+        color: inherit;
+        font-size: 0.74rem;
+        cursor: pointer;
+
+        &:disabled {
+          opacity: 0.45;
+          cursor: default;
+        }
+      }
+    }
+  }
+
+  .todo-add {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 34px;
+    gap: 6px;
+
+    input {
+      height: 34px;
+      padding: 0 10px;
+      border: 1px solid rgba(from currentColor r g b / 0.16);
+      border-radius: 7px;
+      background: rgba(from currentColor r g b / 0.06);
+      color: inherit;
+      font-size: 0.82rem;
+      outline: 0;
+
+      &:focus {
+        border-color: rgba(from currentColor r g b / 0.44);
+      }
+    }
+
+    button {
+      height: 34px;
+      border: 0;
+      border-radius: 7px;
+      display: grid;
+      place-items: center;
+      background: rgba(from currentColor r g b / 0.14);
+      color: inherit;
+      cursor: pointer;
+
+      &:disabled {
+        opacity: 0.42;
+        cursor: default;
+      }
+    }
+  }
+
+  .todo-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 5px;
+    max-height: 150px;
+    overflow-y: auto;
+
+    li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 7px;
+      border-radius: 7px;
+      background: rgba(from currentColor r g b / 0.055);
+
+      &.is-done .todo-toggle span {
+        text-decoration: line-through;
+        opacity: 0.52;
+      }
+
+      .todo-toggle {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        background: transparent;
+        color: inherit;
+        font-size: 0.82rem;
+        text-align: left;
+        cursor: pointer;
+
+        .i-icon {
+          flex-shrink: 0;
+          display: inline-flex;
+        }
+
+        span {
+          word-break: break-word;
+          line-height: 1.35;
+        }
+      }
+
+      .todo-delete {
+        width: 24px;
+        height: 24px;
+        flex-shrink: 0;
+        border: 0;
+        border-radius: 5px;
+        display: grid;
+        place-items: center;
+        background: transparent;
+        color: inherit;
+        opacity: 0.52;
+        cursor: pointer;
+
+        &:hover {
+          opacity: 1;
+          color: rgb(255 145 145);
+          background: rgba(from currentColor r g b / 0.1);
+        }
+      }
+    }
+  }
+
+  .memo-block textarea {
+    width: 100%;
+    min-height: 112px;
+    resize: vertical;
+    padding: 9px 10px;
+    border: 1px solid rgba(from currentColor r g b / 0.16);
+    border-radius: 8px;
+    background: rgba(from currentColor r g b / 0.06);
+    color: inherit;
+    font: inherit;
+    font-size: 0.82rem;
+    line-height: 1.55;
+    outline: 0;
+
+    &:focus {
+      border-color: rgba(from currentColor r g b / 0.44);
+    }
+  }
+}
