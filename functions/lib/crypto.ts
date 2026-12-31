@@ -32,7 +32,7 @@ export const secureTextEqual = async (first: string, second: string) => {
   return difference === 0;
 };
 
-export const hmacSha256Hex = async (secret: string, value: string) => {
+export const createHmacSigner = async (secret: string) => {
   const key = await crypto.subtle.importKey(
     "raw",
     encoder.encode(secret),
@@ -40,8 +40,15 @@ export const hmacSha256Hex = async (secret: string, value: string) => {
     false,
     ["sign"],
   );
-  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(value));
-  return bytesToHex(new Uint8Array(signature));
+  return async (value: string) => {
+    const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(value));
+    return bytesToHex(new Uint8Array(signature));
+  };
+};
+
+export const hmacSha256Hex = async (secret: string, value: string) => {
+  const sign = await createHmacSigner(secret);
+  return sign(value);
 };
 
 export const createRandomToken = (byteLength = 32) => {

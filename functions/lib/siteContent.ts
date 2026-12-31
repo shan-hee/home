@@ -560,7 +560,7 @@ export const siteConfigCacheUrl = (request: Request) => {
 };
 
 export const musicCacheUrl = (request: Request, revision: number, playlistId = "") => {
-  const cache = new URL("/__edge-cache/music-v7", request.url);
+  const cache = new URL("/__edge-cache/music-v8", request.url);
   cache.searchParams.set("revision", String(revision));
   if (playlistId) cache.searchParams.set("playlistId", playlistId);
   return cache.toString();

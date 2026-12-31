@@ -2,7 +2,7 @@ import { createPortal } from "react-dom";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { getMusicCatalog, resolveNeteaseLyrics, resolveNeteasePlaybackUrl } from "@/api";
+import { getMusicCatalog, resolveMusicLyrics, resolveNeteasePlaybackUrl } from "@/api";
 import type { MusicPlaylistSummary, PlaylistItem } from "@/api";
 import {
   AnimateIcon,
@@ -610,9 +610,12 @@ function Music() {
     const trackId = current.id;
     const source = current.lrc.trim();
     const resolve = async () => {
-      if (musicConfig.server === "netease" && /^\d{1,20}$/.test(trackId)) {
+      if (
+        (musicConfig.server === "netease" && /^\d{1,20}$/.test(trackId))
+        || (musicConfig.server === "tencent" && /^[A-Za-z0-9]{4,32}$/.test(trackId))
+      ) {
         try {
-          const timedLyrics = await resolveNeteaseLyrics(trackId, controller.signal);
+          const timedLyrics = await resolveMusicLyrics(musicConfig.server, trackId, controller.signal);
           const wordSynced = parseYrc(timedLyrics.yrc);
           if (wordSynced.length) return mergeTranslationLyrics(wordSynced, timedLyrics.tlyric);
           const standard = parseLrc(timedLyrics.lrc);
@@ -643,9 +646,14 @@ function Music() {
     const media = audio.current;
     if (!media || !ready || !current) return;
     patch({ playerPlayIntent: true });
-    if (!playbackUrl) {
+    if (!currentSource) {
       setStatus("loading");
       void prepareTrackSource(current);
+      return;
+    }
+    if (!playbackUrl) {
+      playAttempt.current += 1;
+      patch({ playerError: "该歌曲暂无可用播放链", playerStatus: "error", playerPlayIntent: false });
       return;
     }
     if (!mediaUsesSource(media, playbackUrl)) {
@@ -661,7 +669,7 @@ function Music() {
       const state = useMainStore.getState();
       setStatus(state.playerHasStarted ? "paused" : "ready");
     }
-  }, [current, patch, playbackUrl, prepareTrackSource, ready, setStatus]);
+  }, [current, currentSource, patch, playbackUrl, prepareTrackSource, ready, setStatus]);
 
   const pause = useCallback(() => {
     playAttempt.current += 1;
@@ -878,6 +886,18 @@ function Music() {
     setStatus("loading");
   }, [playbackUrl, setStatus]);
 
+  useEffect(() => {
+    if (!current || !currentSource || currentSource.url || !playIntent) return;
+    if (playlist.length > 1 && consecutiveFailures.current < MAX_AUTO_SKIP_FAILURES) {
+      consecutiveFailures.current += 1;
+      toast.info(`「${current.name}」暂无可用播放链，已自动切换下一首`);
+      select(pickNext(1), true, false);
+      return;
+    }
+    playAttempt.current += 1;
+    patch({ playerError: "该歌曲暂无可用播放链", playerStatus: "error", playerPlayIntent: false });
+  }, [current, currentSource, patch, pickNext, playIntent, playlist.length, select]);
+
   const handlePlaybackError = useCallback(() => {
     const media = audio.current;
     if (!media || !mediaUsesSource(media, playbackUrl)) return;
@@ -901,7 +921,7 @@ function Music() {
       patch({ playerError: null, playerStatus: "loading", playerPlayIntent: shouldResume });
       setSources((currentSources) => ({ ...currentSources, [track.id]: { url, source } }));
     };
-    if (selectedSource?.source === "chksz" && !failedSources.current.has(`${track.id}:original`)) {
+    if (selectedSource?.source === "chksz" && track.url && !failedSources.current.has(`${track.id}:original`)) {
       resumeWith(track.url, "original");
       return;
     }
@@ -1086,9 +1106,9 @@ function Music() {
           role="dialog"
           aria-modal="true"
           aria-label="全屏音乐播放器"
-          initial={{ opacity: 0, scale: 1.02 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.99 }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
           transition={OVERLAY_TRANSITION}
         >
           <div className="fullscreen-background" style={backgroundStyle} aria-hidden="true" />
@@ -1115,7 +1135,7 @@ function Music() {
   return <>
     <FooterLyricSync lyrics={lyrics} trackName={current?.name} trackArtist={current?.artist} />
     <section className="music" aria-label="音乐播放器">
-      <audio ref={audio} data-music-engine src={playbackUrl} preload="metadata" onLoadStart={handleLoadStart} onLoadedMetadata={handleDurationChange} onCanPlay={handleCanPlay} onTimeUpdate={handleTimeUpdate} onDurationChange={handleDurationChange} onPlay={handlePlay} onPlaying={handlePlaying} onPause={handlePause} onWaiting={handleWaiting} onEnded={handleEnded} onError={handlePlaybackError} />
+      <audio ref={audio} data-music-engine src={playbackUrl || undefined} preload="metadata" onLoadStart={handleLoadStart} onLoadedMetadata={handleDurationChange} onCanPlay={handleCanPlay} onTimeUpdate={handleTimeUpdate} onDurationChange={handleDurationChange} onPlay={handlePlay} onPlaying={handlePlaying} onPause={handlePause} onWaiting={handleWaiting} onEnded={handleEnded} onError={handlePlaybackError} />
       <AnimateIcon asChild><button type="button" className={`footer-player-button${footerShow ? " is-active" : ""}`} aria-pressed={footerShow} aria-label={footerShow ? "隐藏底栏歌词和进度" : "显示底栏歌词和进度"} onClick={() => patch({ footerPlayerShow: !footerShow })}><LyricsIcon size={16} /></button></AnimateIcon>
       <AnimateIcon asChild><button type="button" className="fullscreen-button" aria-label="打开全屏播放器" onClick={() => patch({ playerFullscreen: true })}><MaximizeIcon size={16} /></button></AnimateIcon>
       {current ? <CompactPlayerSurface onOpen={openPlaylist} onToggle={toggle} onChange={change} onSeek={seek} onToggleMute={toggleMute} onPreviewVolume={previewVolume} onSaveVolume={saveVolume} displayName={displayName} artist={current.artist} volume={effectiveDisplayVolume} effectiveVolume={resolvedEffectiveVolume} volumeIcon={volumeIcon} playing={playing} ready={ready} hideProgress={footerActive} /> : <div className="player-loading" aria-live="polite">{error || "播放器加载中…"}</div>}

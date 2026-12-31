@@ -240,7 +240,6 @@
   overflow: hidden;
   color: rgba(245, 245, 245, 0.94);
   background: #17242b;
-  animation: player-overlay-in 0.3s ease both;
 }
 
 .fullscreen-background {
@@ -493,7 +492,7 @@
   background: var(--cards-background-color);
   -webkit-backdrop-filter: var(--cards-backdrop-filter);
   backdrop-filter: var(--cards-backdrop-filter);
-  animation: queue-panel-in 0.28s ease both;
+  box-shadow: var(--popover-shadow);
 
   > header {
     height: 64px;
@@ -818,16 +817,6 @@
   to {
     height: 100%;
   }
-}
-
-@keyframes player-overlay-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes queue-panel-in {
-  from { transform: translateX(100%); }
-  to { transform: translateX(0); }
 }
 
 @media (max-width: 900px) {

@@ -236,6 +236,7 @@ export default function ContentSettings({
   const [geocodeStatus, setGeocodeStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [geocodeMessage, setGeocodeMessage] = useState("");
   const [geocodeResults, setGeocodeResults] = useState<GeocodeCandidate[]>([]);
+  const [showManualCoords, setShowManualCoords] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMessage, setBackupMessage] = useState<{ text: string; error: boolean }>({ text: "", error: false });
   const [backupWarnings, setBackupWarnings] = useState<string[]>([]);
@@ -878,7 +879,7 @@ export default function ContentSettings({
     };
 
     return <div className="admin-section"><div className="form-grid">
-      <div className="form-field"><span>平台</span><ThemedSelect ariaLabel="平台" value={drafts.music.server} options={[{ value: "netease", label: "网易云音乐" }, { value: "tencent", label: "QQ 音乐" }, { value: "kugou", label: "酷狗音乐" }, { value: "baidu", label: "百度音乐" }, { value: "kuwo", label: "酷我音乐" }]} onChange={(value) => updateMusicServer(value as MusicContentConfig["server"])} /></div>
+      <div className="form-field"><span>平台</span><ThemedSelect ariaLabel="平台" value={drafts.music.server} options={[{ value: "netease", label: "网易云音乐" }, { value: "tencent", label: "QQ 音乐" }]} onChange={(value) => updateMusicServer(value as MusicContentConfig["server"])} /></div>
       <div className="form-field"><span>类型</span><ThemedSelect ariaLabel="类型" value={drafts.music.type} options={[{ value: "playlist", label: "歌单" }, { value: "song", label: "单曲" }, { value: "album", label: "专辑" }, { value: "artist", label: "歌手" }, { value: "search", label: "搜索" }, ...(drafts.music.server === "netease" ? [{ value: "user", label: "用户" }] : [])]} onChange={(value) => updateMusicType(value as MusicContentConfig["type"])} /></div>
       <label className="wide">{userMode ? "网易云用户 ID" : "资源 ID / 搜索词"}<span className="music-query-control"><input value={drafts.music.id} placeholder={userMode ? "用户 ID 或用户主页地址" : undefined} onChange={(event) => updateMusicId(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); queryMusic(); } }} /><AnimateIcon asChild><button type="button" title={offline ? "离线时无法查询" : userMode ? "查询用户公开歌单" : "查询音乐内容"} aria-label={userMode ? "查询用户公开歌单" : "查询音乐内容"} disabled={offline || musicPreview.status === "loading" || !drafts.music.id.trim()} onClick={queryMusic}><SearchIcon size={16} /></button></AnimateIcon></span></label>
       {userMode && <div ref={musicPlaylistSelect} className={`music-playlist-select${isMusicPlaylistOpen ? " is-open" : ""}`}>
@@ -907,113 +908,169 @@ export default function ContentSettings({
   };
 
   const renderPage = () => {
-    if (view === "general") return <div className="admin-section"><div className="form-grid">
-      <div className="form-field"><span>建站日期显示</span><ThemedSelect ariaLabel="建站日期显示" value={String(preferences.siteStartShow)} options={[{ value: "true", label: "显示" }, { value: "false", label: "隐藏" }]} onChange={(value) => update((draft) => { draft.preferences.siteStartShow = value === "true"; })} /></div>
-      <div className="form-field"><span>底栏背景模糊</span><ThemedSelect ariaLabel="底栏背景模糊" value={String(preferences.footerBlur)} options={[{ value: "true", label: "开启" }, { value: "false", label: "关闭" }]} onChange={(value) => update((draft) => { draft.preferences.footerBlur = value === "true"; })} /></div>
-      <div className="form-field"><span>主页名称显示</span><ThemedSelect ariaLabel="主页名称显示" value={String(preferences.messageNameShow)} options={[{ value: "false", label: "显示域名" }, { value: "true", label: "显示主页名称" }]} onChange={(value) => update((draft) => { draft.preferences.messageNameShow = value === "true"; })} /></div>
-      <div className="form-field"><span>自动播放</span><ThemedSelect ariaLabel="自动播放" value={String(preferences.playerAutoplay)} options={[{ value: "false", label: "关闭" }, { value: "true", label: "开启" }]} onChange={(value) => update((draft) => { draft.preferences.playerAutoplay = value === "true"; })} /></div>
-      <div className="form-field"><span>播放器快捷键</span><ThemedSelect ariaLabel="播放器快捷键" value={String(preferences.playerKeyboardShortcuts)} options={[{ value: "true", label: "开启" }, { value: "false", label: "关闭" }]} onChange={(value) => update((draft) => { draft.preferences.playerKeyboardShortcuts = value === "true"; })} /></div>
-      <div className="form-field"><span>默认播放顺序</span><ThemedSelect ariaLabel="默认播放顺序" value={preferences.playerDefaultOrder} options={[{ value: "shuffle", label: "随机" }, { value: "list", label: "顺序" }, { value: "single", label: "单曲循环" }]} onChange={(value) => update((draft) => { draft.preferences.playerDefaultOrder = value as typeof preferences.playerDefaultOrder; })} /></div>
-      <label>默认音量<input type="number" min="0" max="1" step="0.05" value={preferences.playerDefaultVolume} onChange={(event) => update((draft) => { draft.preferences.playerDefaultVolume = Number(event.target.value); })} /></label>
-      <div className="form-field"><span>壁纸自动切换</span><ThemedSelect ariaLabel="壁纸自动切换" value={rotationValue} options={[{ value: "0", label: "不切换" }, { value: "5", label: "每 5 分钟" }, { value: "15", label: "每 15 分钟" }, { value: "30", label: "每 30 分钟" }, { value: "60", label: "每小时" }, { value: "180", label: "每 3 小时" }, { value: "360", label: "每 6 小时" }, { value: "720", label: "每 12 小时" }, { value: "1440", label: "每天" }, { value: "custom", label: "自定义" }]} onChange={(value) => {
-        if (value === "custom") {
-          setCustomRotationMode(true);
-          const minutes = preferences.wallpaperRotationMinutes >= 1 ? preferences.wallpaperRotationMinutes : 10;
-          setCustomRotationInput(String(minutes));
-          update((draft) => { draft.preferences.wallpaperRotationMinutes = minutes; });
-        } else {
-          setCustomRotationMode(false);
-          update((draft) => { draft.preferences.wallpaperRotationMinutes = Number(value); });
-        }
-      }} /></div>
-      {customRotationMode && <label>自定义切换时间（分钟）<input type="number" min="1" max="10080" step="1" value={customRotationInput} onChange={(event) => {
-        const raw = event.target.value;
-        setCustomRotationInput(raw);
-        const parsed = Number(raw);
-        if (raw.trim() !== "" && Number.isInteger(parsed) && parsed >= 1 && parsed <= 10080) {
-          update((draft) => { draft.preferences.wallpaperRotationMinutes = parsed; });
-        }
-      }} /></label>}
-      <div className="form-field"><span>默认搜索引擎（Ctrl+K）</span><ThemedSelect ariaLabel="默认搜索引擎" value={preferences.defaultSearchEngine ?? "google"} options={[{ value: "google", label: "Google" }, { value: "bing", label: "Bing" }, { value: "baidu", label: "百度" }, { value: "duckduckgo", label: "DuckDuckGo" }, { value: "github", label: "GitHub" }]} onChange={(value) => update((draft) => { draft.preferences.defaultSearchEngine = value as SearchEngineId; })} /></div>
-      <label className="range-field">
-        <span className="range-label"><span>壁纸氛围遮罩强度</span><strong>{Math.round((preferences.wallpaperOverlayOpacity ?? 0.18) * 100)}%</strong></span>
-        <input type="range" min="0" max="0.85" step="0.05" value={preferences.wallpaperOverlayOpacity ?? 0.18} onChange={(event) => update((draft) => { draft.preferences.wallpaperOverlayOpacity = Number(event.target.value); })} />
-      </label>
-      <label className="range-field">
-        <span className="range-label"><span>背景模糊度</span><strong>{preferences.wallpaperBlur ?? 0} px</strong></span>
-        <input type="range" min="0" max="24" step="1" value={preferences.wallpaperBlur ?? 0} onChange={(event) => update((draft) => { draft.preferences.wallpaperBlur = Number(event.target.value); })} />
-      </label>
-      <label className="wide">
-        天气城市（支持搜索自动填坐标）
-        <span className="music-query-control">
-          <input
-            value={preferences.weatherLocation?.city || ""}
-            placeholder="留空使用访问者 IP 粗定位；输入城市名后可点击右侧检索"
-            onChange={(event) => {
-              const city = event.target.value;
-              setGeocodeResults([]);
-              setGeocodeMessage("");
-              update((draft) => {
-                draft.preferences.weatherLocation = city
-                  ? { city, latitude: draft.preferences.weatherLocation?.latitude || 0, longitude: draft.preferences.weatherLocation?.longitude || 0 }
-                  : null;
-              });
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                void searchCity();
-              }
-            }}
-          />
-          <AnimateIcon asChild>
-            <button
-              type="button"
-              title={offline ? "离线时无法搜索城市" : "检索城市坐标"}
-              aria-label="检索城市坐标"
-              disabled={offline || geocodeStatus === "loading" || !preferences.weatherLocation?.city.trim()}
-              onClick={() => void searchCity()}
-            >
-              <SearchIcon size={16} />
-            </button>
-          </AnimateIcon>
-        </span>
-      </label>
-      {(geocodeMessage || geocodeResults.length > 0) && (
-        <div className="wide geocode-box" aria-live="polite">
-          {geocodeMessage && <small className={geocodeStatus === "error" ? "is-error" : undefined}>{geocodeMessage}</small>}
-          {geocodeResults.length > 0 && (
-            <div className="geocode-list">
-              {geocodeResults.map((item) => (
-                <AnimateIcon key={item.id} asChild>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      update((draft) => {
-                        draft.preferences.weatherLocation = {
-                          city: item.city,
-                          latitude: item.latitude,
-                          longitude: item.longitude,
-                        };
-                      });
-                      setGeocodeResults([]);
-                      setGeocodeMessage(`已填充「${item.city}」（${item.latitude}, ${item.longitude}）`);
-                      setGeocodeStatus("done");
-                    }}
-                  >
-                    <MapPinIcon size={14} />
-                    <span><strong>{item.city}</strong>{item.region ? ` · ${item.region}` : ""}</span>
-                    <em>{item.latitude}, {item.longitude}</em>
-                  </button>
-                </AnimateIcon>
-              ))}
+    if (view === "general") return <div className="admin-section general-settings">
+      <section className="settings-group">
+        <h3 className="settings-group-title">界面与壁纸</h3>
+        <div className="form-grid">
+          <div className="form-field"><span>壁纸自动切换</span><ThemedSelect ariaLabel="壁纸自动切换" value={rotationValue} options={[{ value: "0", label: "不切换" }, { value: "5", label: "每 5 分钟" }, { value: "15", label: "每 15 分钟" }, { value: "30", label: "每 30 分钟" }, { value: "60", label: "每小时" }, { value: "180", label: "每 3 小时" }, { value: "360", label: "每 6 小时" }, { value: "720", label: "每 12 小时" }, { value: "1440", label: "每天" }, { value: "custom", label: "自定义" }]} onChange={(value) => {
+            if (value === "custom") {
+              setCustomRotationMode(true);
+              const minutes = preferences.wallpaperRotationMinutes >= 1 ? preferences.wallpaperRotationMinutes : 10;
+              setCustomRotationInput(String(minutes));
+              update((draft) => { draft.preferences.wallpaperRotationMinutes = minutes; });
+            } else {
+              setCustomRotationMode(false);
+              update((draft) => { draft.preferences.wallpaperRotationMinutes = Number(value); });
+            }
+          }} /></div>
+          {customRotationMode && <label>自定义切换间隔（分钟）<input type="number" min="1" max="10080" step="1" value={customRotationInput} onChange={(event) => {
+            const raw = event.target.value;
+            setCustomRotationInput(raw);
+            const parsed = Number(raw);
+            if (raw.trim() !== "" && Number.isInteger(parsed) && parsed >= 1 && parsed <= 10080) {
+              update((draft) => { draft.preferences.wallpaperRotationMinutes = parsed; });
+            }
+          }} /></label>}
+          <label className="range-field">
+            <span className="range-label"><span>壁纸氛围遮罩</span><strong>{Math.round((preferences.wallpaperOverlayOpacity ?? 0.18) * 100)}%</strong></span>
+            <input type="range" min="0" max="0.85" step="0.05" value={preferences.wallpaperOverlayOpacity ?? 0.18} onChange={(event) => update((draft) => { draft.preferences.wallpaperOverlayOpacity = Number(event.target.value); })} />
+          </label>
+          <label className="range-field">
+            <span className="range-label"><span>壁纸背景模糊</span><strong>{preferences.wallpaperBlur ?? 0} px</strong></span>
+            <input type="range" min="0" max="24" step="1" value={preferences.wallpaperBlur ?? 0} onChange={(event) => update((draft) => { draft.preferences.wallpaperBlur = Number(event.target.value); })} />
+          </label>
+        </div>
+        <div className="toggle-grid">
+          <label className="toggle-item">
+            <span>显示建站日期</span>
+            <input type="checkbox" checked={preferences.siteStartShow} onChange={(event) => update((draft) => { draft.preferences.siteStartShow = event.target.checked; })} />
+          </label>
+          <label className="toggle-item">
+            <span>底栏背景模糊</span>
+            <input type="checkbox" checked={preferences.footerBlur} onChange={(event) => update((draft) => { draft.preferences.footerBlur = event.target.checked; })} />
+          </label>
+          <label className="toggle-item">
+            <span>主页显示站点名</span>
+            <input type="checkbox" checked={preferences.messageNameShow} onChange={(event) => update((draft) => { draft.preferences.messageNameShow = event.target.checked; })} />
+          </label>
+        </div>
+      </section>
+
+      <section className="settings-group">
+        <h3 className="settings-group-title">音乐播放</h3>
+        <div className="form-grid">
+          <div className="form-field"><span>默认播放顺序</span><ThemedSelect ariaLabel="默认播放顺序" value={preferences.playerDefaultOrder} options={[{ value: "shuffle", label: "随机播放" }, { value: "list", label: "列表循环" }, { value: "single", label: "单曲循环" }]} onChange={(value) => update((draft) => { draft.preferences.playerDefaultOrder = value as typeof preferences.playerDefaultOrder; })} /></div>
+          <label className="range-field">
+            <span className="range-label"><span>默认音量</span><strong>{Math.round(preferences.playerDefaultVolume * 100)}%</strong></span>
+            <input type="range" min="0" max="1" step="0.05" value={preferences.playerDefaultVolume} onChange={(event) => update((draft) => { draft.preferences.playerDefaultVolume = Number(event.target.value); })} />
+          </label>
+        </div>
+        <div className="toggle-grid">
+          <label className="toggle-item">
+            <span>进入页面自动播放</span>
+            <input type="checkbox" checked={preferences.playerAutoplay} onChange={(event) => update((draft) => { draft.preferences.playerAutoplay = event.target.checked; })} />
+          </label>
+          <label className="toggle-item">
+            <span>启用播放器快捷键</span>
+            <input type="checkbox" checked={preferences.playerKeyboardShortcuts} onChange={(event) => update((draft) => { draft.preferences.playerKeyboardShortcuts = event.target.checked; })} />
+          </label>
+        </div>
+      </section>
+
+      <section className="settings-group">
+        <h3 className="settings-group-title">搜索与天气</h3>
+        <div className="form-grid">
+          <div className="form-field"><span>默认搜索引擎（Ctrl+K）</span><ThemedSelect ariaLabel="默认搜索引擎" value={preferences.defaultSearchEngine ?? "google"} options={[{ value: "google", label: "Google" }, { value: "bing", label: "Bing" }, { value: "baidu", label: "百度" }, { value: "duckduckgo", label: "DuckDuckGo" }, { value: "github", label: "GitHub" }]} onChange={(value) => update((draft) => { draft.preferences.defaultSearchEngine = value as SearchEngineId; })} /></div>
+          <label>
+            默认天气城市
+            <span className="music-query-control">
+              <input
+                value={preferences.weatherLocation?.city || ""}
+                placeholder="留空按访客 IP 定位，输入城市名可检索"
+                onChange={(event) => {
+                  const city = event.target.value;
+                  setGeocodeResults([]);
+                  setGeocodeMessage("");
+                  update((draft) => {
+                    draft.preferences.weatherLocation = city
+                      ? { city, latitude: draft.preferences.weatherLocation?.latitude || 0, longitude: draft.preferences.weatherLocation?.longitude || 0 }
+                      : null;
+                  });
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void searchCity();
+                  }
+                }}
+              />
+              <AnimateIcon asChild>
+                <button
+                  type="button"
+                  title={offline ? "离线时无法搜索城市" : "检索城市坐标"}
+                  aria-label="检索城市坐标"
+                  disabled={offline || geocodeStatus === "loading" || !preferences.weatherLocation?.city.trim()}
+                  onClick={() => void searchCity()}
+                >
+                  <SearchIcon size={16} />
+                </button>
+              </AnimateIcon>
+            </span>
+          </label>
+          {(geocodeMessage || geocodeResults.length > 0) && (
+            <div className="wide geocode-box" aria-live="polite">
+              {geocodeMessage && <small className={geocodeStatus === "error" ? "is-error" : undefined}>{geocodeMessage}</small>}
+              {geocodeResults.length > 0 && (
+                <div className="geocode-list">
+                  {geocodeResults.map((item) => (
+                    <AnimateIcon key={item.id} asChild>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          update((draft) => {
+                            draft.preferences.weatherLocation = {
+                              city: item.city,
+                              latitude: item.latitude,
+                              longitude: item.longitude,
+                            };
+                          });
+                          setGeocodeResults([]);
+                          setGeocodeMessage(`已定位「${item.city}」（${item.latitude}, ${item.longitude}）`);
+                          setGeocodeStatus("done");
+                        }}
+                      >
+                        <MapPinIcon size={14} />
+                        <span><strong>{item.city}</strong>{item.region ? ` · ${item.region}` : ""}</span>
+                        <em>{item.latitude}, {item.longitude}</em>
+                      </button>
+                    </AnimateIcon>
+                  ))}
+                </div>
+              )}
             </div>
           )}
+          {preferences.weatherLocation && (
+            <div className="wide coord-summary">
+              <span>当前坐标：{preferences.weatherLocation.latitude}, {preferences.weatherLocation.longitude}</span>
+              <div>
+                <button type="button" onClick={() => setShowManualCoords((value) => !value)}>
+                  {showManualCoords ? "收起手动坐标" : "手动微调"}
+                </button>
+                <button type="button" onClick={() => { setShowManualCoords(false); setGeocodeMessage(""); setGeocodeResults([]); update((draft) => { draft.preferences.weatherLocation = null; }); }}>
+                  恢复自动定位
+                </button>
+              </div>
+            </div>
+          )}
+          {preferences.weatherLocation && showManualCoords && <>
+            <label>纬度<input type="number" min="-90" max="90" step="0.0001" value={preferences.weatherLocation.latitude} onChange={(event) => update((draft) => { if (draft.preferences.weatherLocation) draft.preferences.weatherLocation.latitude = Number(event.target.value); })} /></label>
+            <label>经度<input type="number" min="-180" max="180" step="0.0001" value={preferences.weatherLocation.longitude} onChange={(event) => update((draft) => { if (draft.preferences.weatherLocation) draft.preferences.weatherLocation.longitude = Number(event.target.value); })} /></label>
+          </>}
         </div>
-      )}
-      <label>纬度<input type="number" min="-90" max="90" step="0.0001" disabled={!preferences.weatherLocation} value={preferences.weatherLocation?.latitude ?? ""} onChange={(event) => update((draft) => { if (draft.preferences.weatherLocation) draft.preferences.weatherLocation.latitude = Number(event.target.value); })} /></label>
-      <label>经度<input type="number" min="-180" max="180" step="0.0001" disabled={!preferences.weatherLocation} value={preferences.weatherLocation?.longitude ?? ""} onChange={(event) => update((draft) => { if (draft.preferences.weatherLocation) draft.preferences.weatherLocation.longitude = Number(event.target.value); })} /></label>
-    </div><SaveRow state={saveStates.preferences} dirty={dirty("preferences")} saveDisabled={customRotationMode && (!Number.isInteger(Number(customRotationInput)) || Number(customRotationInput) < 1 || Number(customRotationInput) > 10080)} onSave={() => void save("preferences")} onDiscard={() => void discard("preferences")} /></div>;
+      </section>
+
+      <SaveRow state={saveStates.preferences} dirty={dirty("preferences")} saveDisabled={customRotationMode && (!Number.isInteger(Number(customRotationInput)) || Number(customRotationInput) < 1 || Number(customRotationInput) > 10080)} onSave={() => void save("preferences")} onDiscard={() => void discard("preferences")} />
+    </div>;
 
     if (view === "wallpaper") return <div className="admin-section">
       <div className="wallpaper-source-tabs" role="tablist" aria-label="壁纸来源">{(["bing", "wallhaven", "custom"] as const).map((source) => (

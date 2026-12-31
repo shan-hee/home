@@ -208,10 +208,10 @@ html.is-sort-dragging * {
   cursor: grabbing !important;
 }
 
-// 滚动条样式
+// 滚动条样式：柔和融入浅/深色背景
 * {
   scrollbar-width: thin;
-  scrollbar-color: #eeeeee transparent;
+  scrollbar-color: rgba(from var(--text-color) r g b / 0.22) transparent;
 }
 
 ::-webkit-scrollbar {
@@ -221,6 +221,10 @@ html.is-sort-dragging * {
 }
 
 ::-webkit-scrollbar-thumb {
-  border-radius: 10px;
-  background-color: #eeeeee;
+  border-radius: 999px;
+  background-color: rgba(from var(--text-color) r g b / 0.2);
+
+  &:hover {
+    background-color: rgba(from var(--text-color) r g b / 0.35);
+  }
 }

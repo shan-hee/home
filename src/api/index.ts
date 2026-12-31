@@ -91,8 +91,14 @@ export const resolveNeteasePlaybackUrl = async (
   return url;
 };
 
-export const resolveNeteaseLyrics = async (id: string, signal?: AbortSignal): Promise<NeteaseLyrics> => {
-  const payload = await requestJson<unknown>(`/api/music/lyric?id=${encodeURIComponent(id)}`, { signal });
+export const resolveMusicLyrics = async (
+  server: string,
+  id: string,
+  signal?: AbortSignal,
+): Promise<NeteaseLyrics> => {
+  const params = new URLSearchParams({ id });
+  if (server && server !== "netease") params.set("server", server);
+  const payload = await requestJson<unknown>(`/api/music/lyric?${params}`, { signal });
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
     throw new Error("歌词响应格式无效");
   }

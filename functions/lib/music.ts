@@ -1,23 +1,41 @@
 import { ApiError } from "./api";
-import { hmacSha256Hex, secureTextEqual } from "./crypto";
+import { createHmacSigner, hmacSha256Hex, secureTextEqual } from "./crypto";
 import { withTimeout } from "./http";
 import type { AppEnvironment } from "./types";
 
-const NXVAV_ENDPOINT = "https://api.nxvav.cn/api/music/";
 const CHKSZ_NETEASE_ENDPOINT = "https://api.chksz.com/api/163_music";
 const CHKSZ_NETEASE_LEVEL = "lossless";
+
+const NETEASE_PLAYLIST_DETAIL_ENDPOINT = "https://music.163.com/api/v6/playlist/detail";
+const NETEASE_SONG_DETAIL_ENDPOINT = "https://music.163.com/api/v3/song/detail";
+const NETEASE_ALBUM_ENDPOINT = "https://music.163.com/api/v1/album/";
+const NETEASE_ARTIST_ENDPOINT = "https://music.163.com/api/v1/artist/";
+const NETEASE_SEARCH_ENDPOINT = "https://music.163.com/api/cloudsearch/pc";
 const NETEASE_LYRIC_ENDPOINT = "https://music.163.com/api/song/lyric";
 const NETEASE_USER_PLAYLIST_ENDPOINT = "https://music.163.com/api/user/playlist";
+
+const QQ_PLAYLIST_ENDPOINT = "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg";
+const QQ_ALBUM_ENDPOINT = "https://c.y.qq.com/v8/fcg-bin/fcg_v8_album_info_cp.fcg";
+const QQ_LYRIC_ENDPOINT = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg";
+const QQ_MUSICU_ENDPOINT = "https://u.y.qq.com/cgi-bin/musicu.fcg";
+
+const BROWSER_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const NETEASE_HEADERS = {
+  accept: "application/json",
+  referer: "https://music.163.com/",
+  "user-agent": BROWSER_USER_AGENT,
+};
+const QQ_HEADERS = {
+  accept: "application/json",
+  referer: "https://y.qq.com/",
+  origin: "https://y.qq.com",
+  "user-agent": BROWSER_USER_AGENT,
+};
+
 const RESOLVE_TOKEN_WINDOW_MS = 6 * 60 * 60 * 1000;
 const RESOLVE_TOKEN_MAX_AGE_WINDOWS = 4;
-
-interface MusicUpstreamItem {
-  title?: unknown;
-  author?: unknown;
-  url?: unknown;
-  pic?: unknown;
-  lrc?: unknown;
-}
+const MAX_PLAYLIST_TRACKS = 300;
+const NETEASE_DETAIL_BATCH_SIZE = 200;
 
 export interface MusicQuery {
   server: string;
@@ -48,26 +66,18 @@ export interface MusicCatalog {
   tracks: PlaylistItem[];
 }
 
-interface MusicResource {
-  id: string;
-  url: string;
-}
-
 interface ChkszMusicPayload {
   code?: unknown;
   data?: unknown;
 }
 
-interface NeteaseLyricPayload {
-  code?: unknown;
-  lrc?: { lyric?: unknown };
-  yrc?: { lyric?: unknown };
-  tlyric?: { lyric?: unknown };
-}
-
 interface NeteaseUserPlaylistPayload {
   playlist?: unknown;
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> => (
+  typeof value === "object" && value !== null && !Array.isArray(value)
+);
 
 const text = (value: unknown, fallback: string, maxLength: number) => {
   if (typeof value !== "string") return fallback;
@@ -97,10 +107,14 @@ export const attachMusicResolveTokens = async (
   server: string,
   tracks: PlaylistItem[],
 ) => {
-  if (server !== "netease" || (env.IP_HASH_SECRET || "").length < 32) return tracks;
+  const secret = env.IP_HASH_SECRET || "";
+  if (server !== "netease" || secret.length < 32) return tracks;
+  const bucket = currentResolveBucket();
+  const sign = await createHmacSigner(secret);
   return Promise.all(tracks.map(async (track) => {
-    const resolveToken = await signMusicResolveToken(env, track.id);
-    return resolveToken ? { ...track, resolveToken } : track;
+    if (!/^\d{1,20}$/.test(track.id)) return track;
+    const digest = await sign(`music-resolve:${track.id}:${bucket}`);
+    return { ...track, resolveToken: `${bucket}.${digest.slice(0, 32)}` };
   }));
 };
 
@@ -129,41 +143,31 @@ export const verifyMusicResolveToken = async (
   }
 };
 
-const musicResource = (value: unknown, type: "url" | "pic" | "lrc", server: string): MusicResource | null => {
-  if (typeof value !== "string" || !value.trim()) return null;
+const fetchOfficialJson = async <Payload>(
+  url: string | URL,
+  init: RequestInit,
+  timeoutMs: number,
+  failedCode: string,
+  failedMessage: string,
+  invalidCode: string,
+  invalidMessage: string,
+): Promise<Payload> => {
   try {
-    const url = new URL(value);
-    const id = url.searchParams.get("id") || "";
-    if (
-      url.protocol !== "https:"
-      || url.hostname !== "api.nxvav.cn"
-      || !["/api/music", "/api/music/"].includes(url.pathname)
-      || url.username
-      || url.password
-      || url.searchParams.get("server") !== server
-      || url.searchParams.get("type") !== type
-      || !id
-      || !/^[a-f0-9]{40}$/i.test(url.searchParams.get("auth") || "")
-    ) return null;
-    return { id, url: url.toString() };
-  } catch {
-    return null;
+    return await withTimeout(async (signal) => {
+      const response = await fetch(url, { ...init, signal });
+      if (!response.ok) {
+        throw new ApiError(502, failedCode, failedMessage);
+      }
+      try {
+        return await response.json() as Payload;
+      } catch {
+        throw new ApiError(502, invalidCode, invalidMessage);
+      }
+    }, timeoutMs);
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(502, failedCode, failedMessage);
   }
-};
-
-const normalizeTrack = (value: unknown, server: string): PlaylistItem | null => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const item = value as MusicUpstreamItem;
-  const playback = musicResource(item.url, "url", server);
-  if (!playback) return null;
-  return {
-    id: playback.id,
-    name: text(item.title, "未知歌曲", 200),
-    artist: text(item.author, "未知歌手", 300),
-    url: playback.url,
-    cover: musicResource(item.pic, "pic", server)?.url || "",
-    lrc: musicResource(item.lrc, "lrc", server)?.url || "",
-  };
 };
 
 const chkszMediaUrl = (value: unknown) => {
@@ -202,6 +206,485 @@ const neteaseImageUrl = (value: unknown) => {
   }
 };
 
+const neteaseOuterAudioUrl = (id: string) => `https://music.163.com/song/media/outer/url?id=${id}.mp3`;
+
+const normalizeNeteaseSong = (value: unknown, fallbackCover = ""): PlaylistItem | null => {
+  if (!isRecord(value)) return null;
+  const id = String(value.id ?? "").trim();
+  if (!/^\d{1,20}$/.test(id)) return null;
+
+  const artistList = Array.isArray(value.ar)
+    ? value.ar
+    : Array.isArray(value.artists)
+      ? value.artists
+      : [];
+  const artistNames = artistList
+    .map((entry) => (isRecord(entry) && typeof entry.name === "string" ? entry.name.trim() : ""))
+    .filter(Boolean);
+  const album = isRecord(value.al) ? value.al : isRecord(value.album) ? value.album : null;
+  const cover = neteaseImageUrl(album?.picUrl) || fallbackCover;
+
+  return {
+    id,
+    name: text(value.name, "未知歌曲", 200),
+    artist: (artistNames.join(" / ") || "未知歌手").slice(0, 300),
+    url: neteaseOuterAudioUrl(id),
+    cover,
+    lrc: "",
+  };
+};
+
+const fetchNeteaseSongDetailsByIds = async (ids: string[]): Promise<Map<string, PlaylistItem>> => {
+  const result = new Map<string, PlaylistItem>();
+  const uniqueIds = [...new Set(ids.filter((id) => /^\d{1,20}$/.test(id)))].slice(0, MAX_PLAYLIST_TRACKS);
+  if (!uniqueIds.length) return result;
+
+  const batches: string[][] = [];
+  for (let offset = 0; offset < uniqueIds.length; offset += NETEASE_DETAIL_BATCH_SIZE) {
+    batches.push(uniqueIds.slice(offset, offset + NETEASE_DETAIL_BATCH_SIZE));
+  }
+
+  const responses = await Promise.all(batches.map((batch) => {
+    const body = new URLSearchParams({
+      c: JSON.stringify(batch.map((id) => ({ id: Number(id) }))),
+    });
+    return fetchOfficialJson<{ code?: unknown; songs?: unknown }>(
+      NETEASE_SONG_DETAIL_ENDPOINT,
+      {
+        method: "POST",
+        headers: {
+          ...NETEASE_HEADERS,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: body.toString(),
+      },
+      9000,
+      "MUSIC_UPSTREAM_FAILED",
+      "网易云曲目详情暂时无法获取",
+      "MUSIC_UPSTREAM_INVALID",
+      "网易云曲目详情返回无效数据",
+    );
+  }));
+
+  for (const payload of responses) {
+    if (!Array.isArray(payload.songs)) continue;
+    for (const song of payload.songs) {
+      const normalized = normalizeNeteaseSong(song);
+      if (normalized) result.set(normalized.id, normalized);
+    }
+  }
+  return result;
+};
+
+const fetchNeteasePlaylist = async (type: string, rawId: string): Promise<PlaylistItem[]> => {
+  const id = rawId.trim();
+  if (type === "playlist") {
+    if (!/^\d{1,20}$/.test(id)) {
+      throw new ApiError(400, "MUSIC_ID_INVALID", "网易云歌单 ID 格式无效");
+    }
+    const upstream = new URL(NETEASE_PLAYLIST_DETAIL_ENDPOINT);
+    upstream.searchParams.set("id", id);
+    const payload = await fetchOfficialJson<{ code?: unknown; playlist?: unknown }>(
+      upstream,
+      { headers: NETEASE_HEADERS },
+      9000,
+      "MUSIC_UPSTREAM_FAILED",
+      "网易云歌单暂时无法获取",
+      "MUSIC_UPSTREAM_INVALID",
+      "网易云歌单返回无效数据",
+    );
+    if (!isRecord(payload.playlist)) {
+      throw new ApiError(502, "MUSIC_UPSTREAM_INVALID", "网易云歌单返回无效数据");
+    }
+    const byId = new Map<string, PlaylistItem>();
+    if (Array.isArray(payload.playlist.tracks)) {
+      for (const song of payload.playlist.tracks) {
+        const normalized = normalizeNeteaseSong(song);
+        if (normalized) byId.set(normalized.id, normalized);
+      }
+    }
+
+    const orderedIds = Array.isArray(payload.playlist.trackIds)
+      ? payload.playlist.trackIds
+        .map((entry) => (isRecord(entry) ? String(entry.id ?? "").trim() : ""))
+        .filter((trackId) => /^\d{1,20}$/.test(trackId))
+        .slice(0, MAX_PLAYLIST_TRACKS)
+      : [...byId.keys()];
+
+    const missingIds = orderedIds.filter((trackId) => !byId.has(trackId));
+    if (missingIds.length > 0) {
+      const extra = await fetchNeteaseSongDetailsByIds(missingIds);
+      extra.forEach((track, trackId) => byId.set(trackId, track));
+    }
+
+    return orderedIds
+      .map((trackId) => byId.get(trackId))
+      .filter((track): track is PlaylistItem => track !== undefined);
+  }
+
+  if (type === "song") {
+    const ids = id.split(/[,，\s]+/).map((part) => part.trim()).filter((part) => /^\d{1,20}$/.test(part));
+    if (!ids.length) {
+      throw new ApiError(400, "MUSIC_ID_INVALID", "网易云歌曲 ID 格式无效");
+    }
+    const map = await fetchNeteaseSongDetailsByIds(ids);
+    return ids.map((trackId) => map.get(trackId)).filter((track): track is PlaylistItem => track !== undefined);
+  }
+
+  if (type === "album") {
+    if (!/^\d{1,20}$/.test(id)) {
+      throw new ApiError(400, "MUSIC_ID_INVALID", "网易云专辑 ID 格式无效");
+    }
+    const payload = await fetchOfficialJson<{ code?: unknown; album?: unknown; songs?: unknown }>(
+      `${NETEASE_ALBUM_ENDPOINT}${id}`,
+      { headers: NETEASE_HEADERS },
+      9000,
+      "MUSIC_UPSTREAM_FAILED",
+      "网易云专辑暂时无法获取",
+      "MUSIC_UPSTREAM_INVALID",
+      "网易云专辑返回无效数据",
+    );
+    const albumCover = isRecord(payload.album) ? neteaseImageUrl(payload.album.picUrl) : "";
+    const songs = Array.isArray(payload.songs) ? payload.songs : [];
+    return songs
+      .slice(0, MAX_PLAYLIST_TRACKS)
+      .map((song) => normalizeNeteaseSong(song, albumCover))
+      .filter((track): track is PlaylistItem => track !== null);
+  }
+
+  if (type === "artist") {
+    if (!/^\d{1,20}$/.test(id)) {
+      throw new ApiError(400, "MUSIC_ID_INVALID", "网易云歌手 ID 格式无效");
+    }
+    const payload = await fetchOfficialJson<{ code?: unknown; hotSongs?: unknown }>(
+      `${NETEASE_ARTIST_ENDPOINT}${id}`,
+      { headers: NETEASE_HEADERS },
+      9000,
+      "MUSIC_UPSTREAM_FAILED",
+      "网易云歌手热门歌曲暂时无法获取",
+      "MUSIC_UPSTREAM_INVALID",
+      "网易云歌手数据格式无效",
+    );
+    const songs = Array.isArray(payload.hotSongs) ? payload.hotSongs : [];
+    return songs
+      .slice(0, MAX_PLAYLIST_TRACKS)
+      .map((song) => normalizeNeteaseSong(song))
+      .filter((track): track is PlaylistItem => track !== null);
+  }
+
+  if (type === "search") {
+    const body = new URLSearchParams({
+      s: id,
+      type: "1",
+      limit: "30",
+      offset: "0",
+    });
+    const payload = await fetchOfficialJson<{ code?: unknown; result?: unknown }>(
+      NETEASE_SEARCH_ENDPOINT,
+      {
+        method: "POST",
+        headers: {
+          ...NETEASE_HEADERS,
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: body.toString(),
+      },
+      9000,
+      "MUSIC_UPSTREAM_FAILED",
+      "网易云搜索暂时不可用",
+      "MUSIC_UPSTREAM_INVALID",
+      "网易云搜索返回无效数据",
+    );
+    const songs = isRecord(payload.result) && Array.isArray(payload.result.songs)
+      ? payload.result.songs
+      : [];
+    return songs
+      .map((song) => normalizeNeteaseSong(song))
+      .filter((track): track is PlaylistItem => track !== null);
+  }
+
+  throw new ApiError(400, "MUSIC_TYPE_UNSUPPORTED", "不支持的网易云音乐类型");
+};
+
+const qqCoverUrl = (albumMid: unknown) => {
+  if (typeof albumMid !== "string") return "";
+  const clean = albumMid.trim();
+  if (!/^[A-Za-z0-9]{4,32}$/.test(clean)) return "";
+  return `https://y.gtimg.cn/music/photo_new/T002R300x300M000${clean}.jpg`;
+};
+
+const qqArtistNames = (singer: unknown) => {
+  if (!Array.isArray(singer)) return "未知歌手";
+  const names = singer
+    .map((entry) => (isRecord(entry) && typeof entry.name === "string" ? entry.name.trim() : ""))
+    .filter(Boolean);
+  return (names.join(" / ") || "未知歌手").slice(0, 300);
+};
+
+const QQ_VKEY_BATCH_SIZE = 100;
+
+const attachQqAudioUrls = async (tracks: PlaylistItem[]): Promise<PlaylistItem[]> => {
+  if (!tracks.length) return tracks;
+  const batches: string[][] = [];
+  for (let offset = 0; offset < tracks.length; offset += QQ_VKEY_BATCH_SIZE) {
+    batches.push(tracks.slice(offset, offset + QQ_VKEY_BATCH_SIZE).map((track) => track.id));
+  }
+
+  const urlByMid = new Map<string, string>();
+  await Promise.all(batches.map(async (mids) => {
+    try {
+      const payload = await fetchOfficialJson<{ req_0?: unknown }>(
+        QQ_MUSICU_ENDPOINT,
+        {
+          method: "POST",
+          headers: {
+            ...QQ_HEADERS,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            comm: { uin: "0", format: "json", ct: 24, cv: 0 },
+            req_0: {
+              module: "vkey.GetVkeyServer",
+              method: "CgiGetVkey",
+              param: {
+                guid: "10000",
+                songmid: mids,
+                songtype: mids.map(() => 0),
+                uin: "0",
+                loginflag: 1,
+                platform: "20",
+              },
+            },
+          }),
+        },
+        7000,
+        "MUSIC_UPSTREAM_FAILED",
+        "QQ 音乐播放链暂时无法获取",
+        "MUSIC_UPSTREAM_INVALID",
+        "QQ 音乐播放链返回无效数据",
+      );
+      const data = isRecord(payload.req_0) && isRecord(payload.req_0.data) ? payload.req_0.data : null;
+      const infos = Array.isArray(data?.midurlinfo) ? data.midurlinfo : [];
+      for (const info of infos) {
+        if (!isRecord(info)) continue;
+        const mid = typeof info.songmid === "string" ? info.songmid.trim() : "";
+        const purl = typeof info.purl === "string" ? info.purl.trim() : "";
+        if (mid && purl && !purl.includes("://")) {
+          urlByMid.set(mid, `https://isure.stream.qqmusic.qq.com/${purl.replace(/^\/+/, "")}`);
+        }
+      }
+    } catch {
+      // 单批获取失败时保留空播放链，避免阻塞整个歌单返回。
+    }
+  }));
+
+  return tracks.map((track) => ({
+    ...track,
+    url: urlByMid.get(track.id) || track.url,
+  }));
+};
+
+const fetchTencentPlaylist = async (type: string, rawId: string): Promise<PlaylistItem[]> => {
+  const id = rawId.trim();
+  let tracks: PlaylistItem[] = [];
+
+  if (type === "playlist") {
+    if (!/^\d{1,20}$/.test(id)) {
+      throw new ApiError(400, "MUSIC_ID_INVALID", "QQ 音乐歌单 ID 格式无效");
+    }
+    const upstream = new URL(QQ_PLAYLIST_ENDPOINT);
+    upstream.searchParams.set("type", "1");
+    upstream.searchParams.set("json", "1");
+    upstream.searchParams.set("utf8", "1");
+    upstream.searchParams.set("onlysong", "0");
+    upstream.searchParams.set("disstid", id);
+    upstream.searchParams.set("format", "json");
+    const payload = await fetchOfficialJson<{ cdlist?: unknown }>(
+      upstream,
+      { headers: QQ_HEADERS },
+      9000,
+      "MUSIC_UPSTREAM_FAILED",
+      "QQ 音乐歌单暂时无法获取",
+      "MUSIC_UPSTREAM_INVALID",
+      "QQ 音乐歌单返回无效数据",
+    );
+    const firstList = Array.isArray(payload.cdlist) && isRecord(payload.cdlist[0]) ? payload.cdlist[0] : null;
+    const songs = Array.isArray(firstList?.songlist) ? firstList.songlist : [];
+    tracks = songs.slice(0, MAX_PLAYLIST_TRACKS).map((song): PlaylistItem | null => {
+      if (!isRecord(song)) return null;
+      const mid = typeof song.songmid === "string" ? song.songmid.trim() : "";
+      if (!/^[A-Za-z0-9]{4,32}$/.test(mid)) return null;
+      return {
+        id: mid,
+        name: text(song.songname, "未知歌曲", 200),
+        artist: qqArtistNames(song.singer),
+        url: "",
+        cover: qqCoverUrl(song.albummid),
+        lrc: "",
+      };
+    }).filter((item): item is PlaylistItem => item !== null);
+  } else if (type === "song") {
+    if (!/^[A-Za-z0-9]{4,32}$/.test(id)) {
+      throw new ApiError(400, "MUSIC_ID_INVALID", "QQ 音乐歌曲 MID 格式无效");
+    }
+    const payload = await fetchOfficialJson<{ req_0?: unknown }>(
+      QQ_MUSICU_ENDPOINT,
+      {
+        method: "POST",
+        headers: { ...QQ_HEADERS, "content-type": "application/json" },
+        body: JSON.stringify({
+          req_0: {
+            module: "music.pf_song_detail_svr",
+            method: "get_song_detail_yqq",
+            param: { song_mid: id },
+          },
+        }),
+      },
+      9000,
+      "MUSIC_UPSTREAM_FAILED",
+      "QQ 音乐单曲信息暂时无法获取",
+      "MUSIC_UPSTREAM_INVALID",
+      "QQ 音乐单曲数据无效",
+    );
+    const trackInfo = isRecord(payload.req_0) && isRecord(payload.req_0.data) && isRecord(payload.req_0.data.track_info)
+      ? payload.req_0.data.track_info
+      : null;
+    if (trackInfo && typeof trackInfo.mid === "string") {
+      const album = isRecord(trackInfo.album) ? trackInfo.album : null;
+      tracks = [{
+        id: trackInfo.mid.trim(),
+        name: text(trackInfo.name, "未知歌曲", 200),
+        artist: qqArtistNames(trackInfo.singer),
+        url: "",
+        cover: qqCoverUrl(album?.mid),
+        lrc: "",
+      }];
+    }
+  } else if (type === "album") {
+    if (!/^[A-Za-z0-9]{4,32}$/.test(id)) {
+      throw new ApiError(400, "MUSIC_ID_INVALID", "QQ 音乐专辑 MID 格式无效");
+    }
+    const upstream = new URL(QQ_ALBUM_ENDPOINT);
+    upstream.searchParams.set("albummid", id);
+    upstream.searchParams.set("format", "json");
+    const payload = await fetchOfficialJson<{ data?: unknown }>(
+      upstream,
+      { headers: QQ_HEADERS },
+      9000,
+      "MUSIC_UPSTREAM_FAILED",
+      "QQ 音乐专辑暂时无法获取",
+      "MUSIC_UPSTREAM_INVALID",
+      "QQ 音乐专辑返回无效数据",
+    );
+    const songs = isRecord(payload.data) && Array.isArray(payload.data.list) ? payload.data.list : [];
+    const fallbackCover = qqCoverUrl(id);
+    tracks = songs.slice(0, MAX_PLAYLIST_TRACKS).map((song): PlaylistItem | null => {
+      if (!isRecord(song)) return null;
+      const mid = typeof song.songmid === "string" ? song.songmid.trim() : "";
+      if (!/^[A-Za-z0-9]{4,32}$/.test(mid)) return null;
+      return {
+        id: mid,
+        name: text(song.songname, "未知歌曲", 200),
+        artist: qqArtistNames(song.singer),
+        url: "",
+        cover: qqCoverUrl(song.albummid) || fallbackCover,
+        lrc: "",
+      };
+    }).filter((item): item is PlaylistItem => item !== null);
+  } else if (type === "artist") {
+    if (!/^[A-Za-z0-9]{4,32}$/.test(id)) {
+      throw new ApiError(400, "MUSIC_ID_INVALID", "QQ 音乐歌手 MID 格式无效");
+    }
+    const payload = await fetchOfficialJson<{ req?: unknown }>(
+      QQ_MUSICU_ENDPOINT,
+      {
+        method: "POST",
+        headers: { ...QQ_HEADERS, "content-type": "application/json" },
+        body: JSON.stringify({
+          comm: { ct: "24", cv: "0" },
+          req: {
+            module: "music.web_singer_info_svr",
+            method: "get_singer_detail_info",
+            param: { sort: 5, singermid: id, sin: 0, num: 50 },
+          },
+        }),
+      },
+      9000,
+      "MUSIC_UPSTREAM_FAILED",
+      "QQ 音乐歌手歌曲暂时无法获取",
+      "MUSIC_UPSTREAM_INVALID",
+      "QQ 音乐歌手数据无效",
+    );
+    const songs = isRecord(payload.req) && isRecord(payload.req.data) && Array.isArray(payload.req.data.songlist)
+      ? payload.req.data.songlist
+      : [];
+    tracks = songs.map((song): PlaylistItem | null => {
+      if (!isRecord(song)) return null;
+      const mid = typeof song.mid === "string" ? song.mid.trim() : "";
+      if (!/^[A-Za-z0-9]{4,32}$/.test(mid)) return null;
+      const album = isRecord(song.album) ? song.album : null;
+      return {
+        id: mid,
+        name: text(song.name, "未知歌曲", 200),
+        artist: qqArtistNames(song.singer),
+        url: "",
+        cover: qqCoverUrl(album?.mid),
+        lrc: "",
+      };
+    }).filter((item): item is PlaylistItem => item !== null);
+  } else if (type === "search") {
+    const payload = await fetchOfficialJson<{ req_0?: unknown }>(
+      QQ_MUSICU_ENDPOINT,
+      {
+        method: "POST",
+        headers: { ...QQ_HEADERS, "content-type": "application/json" },
+        body: JSON.stringify({
+          req_0: {
+            module: "music.search.SearchCgiService",
+            method: "DoSearchForQQMusicDesktop",
+            param: {
+              query: id,
+              page_num: 1,
+              num_per_page: 30,
+              search_type: 0,
+            },
+          },
+        }),
+      },
+      9000,
+      "MUSIC_UPSTREAM_FAILED",
+      "QQ 音乐搜索暂时不可用",
+      "MUSIC_UPSTREAM_INVALID",
+      "QQ 音乐搜索返回无效数据",
+    );
+    const songBlock = isRecord(payload.req_0)
+      && isRecord(payload.req_0.data)
+      && isRecord(payload.req_0.data.body)
+      && isRecord(payload.req_0.data.body.song)
+      ? payload.req_0.data.body.song
+      : null;
+    const list = Array.isArray(songBlock?.list) ? songBlock.list : [];
+    tracks = list.map((item): PlaylistItem | null => {
+      if (!isRecord(item)) return null;
+      const mid = typeof item.mid === "string" ? item.mid.trim() : "";
+      if (!/^[A-Za-z0-9]{4,32}$/.test(mid)) return null;
+      const album = isRecord(item.album) ? item.album : null;
+      return {
+        id: mid,
+        name: text(item.name, "未知歌曲", 200),
+        artist: qqArtistNames(item.singer),
+        url: "",
+        cover: qqCoverUrl(album?.mid),
+        lrc: "",
+      };
+    }).filter((item): item is PlaylistItem => item !== null);
+  } else {
+    throw new ApiError(400, "MUSIC_TYPE_UNSUPPORTED", "不支持的 QQ 音乐类型");
+  }
+
+  return attachQqAudioUrls(tracks);
+};
+
 export const normalizeNeteaseUserId = (value: string) => {
   const normalized = value.trim();
   if (/^\d{1,20}$/.test(normalized)) return normalized;
@@ -238,44 +721,29 @@ export const fetchNeteaseUserPlaylists = async (input: string): Promise<{ userId
   upstream.searchParams.set("limit", "1000");
   upstream.searchParams.set("offset", "0");
 
-  let payload: NeteaseUserPlaylistPayload;
-  try {
-    payload = await withTimeout(async (signal) => {
-      const response = await fetch(upstream, {
-        headers: {
-          accept: "application/json",
-          referer: "https://music.163.com/",
-        },
-        signal,
-      });
-      if (!response.ok) {
-        throw new ApiError(502, "MUSIC_USER_PLAYLISTS_FAILED", "用户歌单暂时无法查询");
-      }
-      try {
-        return await response.json() as NeteaseUserPlaylistPayload;
-      } catch {
-        throw new ApiError(502, "MUSIC_USER_PLAYLISTS_INVALID", "用户歌单服务返回无效数据");
-      }
-    }, 10000);
-  } catch (error) {
-    if (error instanceof ApiError) throw error;
-    throw new ApiError(502, "MUSIC_USER_PLAYLISTS_FAILED", "用户歌单暂时无法查询");
-  }
+  const payload = await fetchOfficialJson<NeteaseUserPlaylistPayload>(
+    upstream,
+    { headers: NETEASE_HEADERS },
+    10000,
+    "MUSIC_USER_PLAYLISTS_FAILED",
+    "用户歌单暂时无法查询",
+    "MUSIC_USER_PLAYLISTS_INVALID",
+    "用户歌单服务返回无效数据",
+  );
 
   if (!Array.isArray(payload.playlist)) {
     throw new ApiError(502, "MUSIC_USER_PLAYLISTS_INVALID", "用户歌单服务返回无效数据");
   }
 
   const playlists = payload.playlist.slice(0, 500).map((item): MusicPlaylistSummary | null => {
-    if (typeof item !== "object" || item === null || Array.isArray(item)) return null;
-    const value = item as Record<string, unknown>;
-    const id = String(value.id ?? "");
+    if (!isRecord(item)) return null;
+    const id = String(item.id ?? "");
     if (!/^\d{1,20}$/.test(id)) return null;
-    const trackCount = Number(value.trackCount);
+    const trackCount = Number(item.trackCount);
     return {
       id,
-      name: text(value.name, "未命名歌单", 200),
-      cover: neteaseImageUrl(value.coverImgUrl),
+      name: text(item.name, "未命名歌单", 200),
+      cover: neteaseImageUrl(item.coverImgUrl),
       trackCount: Number.isInteger(trackCount) && trackCount >= 0 ? Math.min(trackCount, 100000) : 0,
     };
   }).filter((playlist): playlist is MusicPlaylistSummary => playlist !== null);
@@ -300,32 +768,21 @@ export const resolveNeteasePlaybackUrl = async (id: string, apiKey: string | und
   upstream.searchParams.set("level", CHKSZ_NETEASE_LEVEL);
   upstream.searchParams.set("apikey", normalizedApiKey);
 
-  let payload: ChkszMusicPayload;
-  try {
-    payload = await withTimeout(async (signal) => {
-      const response = await fetch(upstream, {
-        headers: { accept: "application/json" },
-        signal,
-      });
-      if (!response.ok) {
-        throw new ApiError(502, "MUSIC_RESOLVE_FAILED", "音乐播放地址暂时无法解析");
-      }
-      try {
-        return await response.json() as ChkszMusicPayload;
-      } catch {
-        throw new ApiError(502, "MUSIC_RESOLVE_INVALID", "音乐解析服务返回无效数据");
-      }
-    }, 8000);
-  } catch (error) {
-    if (error instanceof ApiError) throw error;
+  const payload = await fetchOfficialJson<ChkszMusicPayload>(
+    upstream,
+    { headers: { accept: "application/json" } },
+    8000,
+    "MUSIC_RESOLVE_FAILED",
+    "音乐播放地址暂时无法解析",
+    "MUSIC_RESOLVE_INVALID",
+    "音乐解析服务返回无效数据",
+  );
+
+  if (payload.code !== 200 || !isRecord(payload.data)) {
     throw new ApiError(502, "MUSIC_RESOLVE_FAILED", "音乐播放地址暂时无法解析");
   }
 
-  if (payload.code !== 200 || typeof payload.data !== "object" || payload.data === null || Array.isArray(payload.data)) {
-    throw new ApiError(502, "MUSIC_RESOLVE_FAILED", "音乐播放地址暂时无法解析");
-  }
-
-  const data = payload.data as Record<string, unknown>;
+  const data = payload.data;
   if (String(data.id ?? "") !== id) {
     throw new ApiError(502, "MUSIC_RESOLVE_INVALID", "音乐解析服务返回无效数据");
   }
@@ -349,80 +806,74 @@ export const resolveNeteaseLyrics = async (id: string) => {
   upstream.searchParams.set("yv", "-1");
   upstream.searchParams.set("rv", "-1");
 
-  let payload: NeteaseLyricPayload;
-  try {
-    payload = await withTimeout(async (signal) => {
-      const response = await fetch(upstream, {
-        headers: {
-          accept: "application/json",
-          referer: "https://music.163.com/",
-        },
-        signal,
-      });
-      if (!response.ok) {
-        throw new ApiError(502, "MUSIC_LYRIC_FAILED", "逐字歌词暂时无法获取");
-      }
-      try {
-        return await response.json() as NeteaseLyricPayload;
-      } catch {
-        throw new ApiError(502, "MUSIC_LYRIC_INVALID", "歌词服务返回无效数据");
-      }
-    }, 8000);
-  } catch (error) {
-    if (error instanceof ApiError) throw error;
-    throw new ApiError(502, "MUSIC_LYRIC_FAILED", "逐字歌词暂时无法获取");
-  }
+  const payload = await fetchOfficialJson<unknown>(
+    upstream,
+    { headers: NETEASE_HEADERS },
+    8000,
+    "MUSIC_LYRIC_FAILED",
+    "逐字歌词暂时无法获取",
+    "MUSIC_LYRIC_INVALID",
+    "歌词服务返回无效数据",
+  );
 
-  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+  if (!isRecord(payload)) {
     throw new ApiError(502, "MUSIC_LYRIC_INVALID", "歌词服务返回无效数据");
   }
   if (typeof payload.code === "number" && payload.code !== 200) {
     throw new ApiError(502, "MUSIC_LYRIC_FAILED", "逐字歌词暂时无法获取");
   }
 
-  const lrc = typeof payload.lrc?.lyric === "string" ? payload.lrc.lyric : "";
-  const yrc = typeof payload.yrc?.lyric === "string" ? payload.yrc.lyric : "";
-  const tlyric = typeof payload.tlyric?.lyric === "string" ? payload.tlyric.lyric : "";
+  const lrc = isRecord(payload.lrc) && typeof payload.lrc.lyric === "string" ? payload.lrc.lyric : "";
+  const yrc = isRecord(payload.yrc) && typeof payload.yrc.lyric === "string" ? payload.yrc.lyric : "";
+  const tlyric = isRecord(payload.tlyric) && typeof payload.tlyric.lyric === "string" ? payload.tlyric.lyric : "";
   if (!lrc && !yrc) {
     throw new ApiError(404, "MUSIC_LYRIC_EMPTY", "这首歌曲暂无歌词");
   }
   return { lrc, yrc, tlyric };
 };
 
+const decodeBasicHtmlEntities = (input: string) => input.replace(
+  /&(apos|quot|amp|lt|gt|#(\d+)|#x([0-9a-fA-F]+));/g,
+  (match, entity: string, dec?: string, hex?: string) => {
+    if (entity === "apos") return "'";
+    if (entity === "quot") return '"';
+    if (entity === "amp") return "&";
+    if (entity === "lt") return "<";
+    if (entity === "gt") return ">";
+    const code = dec ? Number.parseInt(dec, 10) : hex ? Number.parseInt(hex, 16) : NaN;
+    return Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+  },
+);
+
+export const resolveTencentLyrics = async (songmid: string) => {
+  if (!/^[A-Za-z0-9]{4,32}$/.test(songmid)) {
+    throw new ApiError(400, "MUSIC_TRACK_ID_INVALID", "QQ 音乐歌曲 MID 格式无效");
+  }
+  const upstream = new URL(QQ_LYRIC_ENDPOINT);
+  upstream.searchParams.set("songmid", songmid);
+  upstream.searchParams.set("format", "json");
+  upstream.searchParams.set("nobase64", "1");
+
+  const payload = await fetchOfficialJson<{ code?: unknown; lyric?: unknown; trans?: unknown }>(
+    upstream,
+    { headers: QQ_HEADERS },
+    8000,
+    "MUSIC_LYRIC_FAILED",
+    "QQ 音乐歌词暂时无法获取",
+    "MUSIC_LYRIC_INVALID",
+    "歌词服务返回无效数据",
+  );
+
+  const lrc = typeof payload.lyric === "string" ? decodeBasicHtmlEntities(payload.lyric) : "";
+  const tlyric = typeof payload.trans === "string" ? decodeBasicHtmlEntities(payload.trans) : "";
+  if (!lrc) {
+    throw new ApiError(404, "MUSIC_LYRIC_EMPTY", "这首歌曲暂无歌词");
+  }
+  return { lrc, yrc: "", tlyric };
+};
+
 export const fetchMusicPlaylist = async ({ server, type, id }: MusicQuery) => {
-  const upstream = new URL(NXVAV_ENDPOINT);
-  upstream.searchParams.set("server", server);
-  upstream.searchParams.set("type", type);
-  upstream.searchParams.set("id", id);
-
-  let payload: unknown;
-  try {
-    payload = await withTimeout(async (signal) => {
-      const response = await fetch(upstream, {
-        headers: { accept: "application/json" },
-        signal,
-      });
-      if (!response.ok) {
-        throw new ApiError(502, "MUSIC_UPSTREAM_FAILED", "音乐服务暂时不可用");
-      }
-      try {
-        return await response.json() as unknown;
-      } catch {
-        throw new ApiError(502, "MUSIC_UPSTREAM_INVALID", "音乐服务返回无效数据");
-      }
-    }, 10000);
-  } catch (error) {
-    if (error instanceof ApiError) throw error;
-    throw new ApiError(502, "MUSIC_UPSTREAM_FAILED", "音乐服务暂时不可用");
-  }
-
-  if (!Array.isArray(payload)) {
-    throw new ApiError(502, "MUSIC_UPSTREAM_INVALID", "音乐服务返回无效数据");
-  }
-
-  const tracks = payload.map((item) => normalizeTrack(item, server)).filter((track): track is PlaylistItem => track !== null);
-  if (payload.length > 0 && tracks.length === 0) {
-    throw new ApiError(502, "MUSIC_UPSTREAM_INVALID", "音乐服务返回无效数据");
-  }
-  return tracks;
+  if (server === "netease") return fetchNeteasePlaylist(type, id);
+  if (server === "tencent") return fetchTencentPlaylist(type, id);
+  throw new ApiError(400, "MUSIC_SERVER_UNSUPPORTED", "目前仅支持网易云音乐与 QQ 音乐官方直连接口");
 };

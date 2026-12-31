@@ -286,56 +286,46 @@ function LinkManagerDialogBody(props: BodyProps) {
           </AnimateIcon>
         </header>
         <form onSubmit={(event) => void submit(event)}>
-          {props.kind === "site" ? <>
-            <div className="manager-preview">
-              <span className="preview-icon cards" style={{ color: siteDraft.iconColor }}>
-                {selectedFavicon
-                  ? <img className="site-icon-image" src={selectedFavicon.url} alt="" width="31" height="31" referrerPolicy="no-referrer" draggable={false} />
-                  : <SiteLinkIcon link={siteDraft} />}
-              </span>
-              <span>{siteDraft.name || "网站名称"}</span>
-            </div>
-            <label>网址<div className="url-fetch-control"><input type="url" value={siteDraft.link} placeholder="https://example.com" autoFocus onChange={(event) => { const link = event.target.value; setSiteDraft((current) => current.iconMode === "asset" ? { ...current, link, iconMode: "icon", iconValue: "ri:links-fill" } : { ...current, link }); setSelectedFavicon(null); setFaviconOptions([]); setLoadedFavicons([]); setFailedFavicons([]); }} /><AnimateIcon asChild><button type="button" disabled={importingFavicon} onClick={loadFavicons}><DownloadIcon size={16} />获取图标</button></AnimateIcon></div></label>
-            {faviconOptions.length > 0 && <fieldset className="favicon-results"><legend>选择图标</legend>
-              <div className="favicon-candidates" aria-live="polite">
-                {visibleFavicons.map((candidate) => {
-                  const loaded = loadedFavicons.includes(candidate.url);
-                  const selected = selectedFavicon?.url === candidate.url;
-                  return <button key={`${faviconRequest}-${candidate.id}`} type="button" className={selected ? "active" : ""} disabled={!loaded || importingFavicon} aria-label={`选择${candidate.label}`} aria-pressed={selected} onClick={() => selectFavicon(candidate)}>
-                    <img src={candidate.url} alt="" width="34" height="34" referrerPolicy="no-referrer" onLoad={() => settleFavicon(candidate.url, true)} onError={() => settleFavicon(candidate.url, false)} />
-                    <span>{candidate.label}</span>
-                    {selected && <CheckIcon className="candidate-check" size={14} drawOnMount />}
-                  </button>;
-                })}
-              </div>
-              {faviconsSettled && visibleFavicons.length === 0 && <p className="favicon-empty" role="status">未获取到可用图标</p>}
-            </fieldset>}
-            <label>名称<input value={siteDraft.name} maxLength={80} placeholder="网站名称" onChange={(event) => setSiteDraft({ ...siteDraft, name: event.target.value })} /></label>
-            {props.allowScopeSwitch && (
-              <fieldset>
-                <legend>分组可见范围</legend>
-                <div className="segmented segmented-two">
-                  <AnimateIcon asChild>
-                    <button type="button" className={scope === "public" ? "active" : ""} onClick={() => setScope("public")}>
-                      <UnlockIcon size={14} />公开导航
-                    </button>
-                  </AnimateIcon>
-                  <AnimateIcon asChild>
-                    <button type="button" className={scope === "private" ? "active" : ""} onClick={() => setScope("private")}>
-                      <LockIcon size={14} />私密导航（仅站长）
-                    </button>
-                  </AnimateIcon>
+          <div className="dialog-body">
+            {props.kind === "site" ? <>
+              <div className="manager-preview">
+                <span className="preview-icon cards" style={{ color: siteDraft.iconColor }}>
+                  {selectedFavicon
+                    ? <img className="site-icon-image" src={selectedFavicon.url} alt="" width="28" height="28" referrerPolicy="no-referrer" draggable={false} />
+                    : <SiteLinkIcon link={siteDraft} />}
+                </span>
+                <div className="preview-meta">
+                  <strong>{siteDraft.name || "网站名称"}</strong>
+                  <small>{siteDraft.link.replace(/^https?:\/\//i, "") || "example.com"}</small>
                 </div>
-              </fieldset>
-            )}
-            <label>
-              分类标签（可选）
-              <input
-                value={siteDraft.category || ""}
-                maxLength={20}
-                placeholder={scope === "private" ? "如：内网、管理、云盘" : "如：工具、开发、常用"}
-                onChange={(event) => setSiteDraft({ ...siteDraft, category: event.target.value })}
-              />
+              </div>
+              <label>网址<div className="url-fetch-control"><input type="url" value={siteDraft.link} placeholder="https://example.com" autoFocus onChange={(event) => { const link = event.target.value; setSiteDraft((current) => current.iconMode === "asset" ? { ...current, link, iconMode: "icon", iconValue: "ri:links-fill" } : { ...current, link }); setSelectedFavicon(null); setFaviconOptions([]); setLoadedFavicons([]); setFailedFavicons([]); }} /><AnimateIcon asChild><button type="button" disabled={importingFavicon} onClick={loadFavicons}><DownloadIcon size={15} />获取图标</button></AnimateIcon></div></label>
+              {faviconOptions.length > 0 && <fieldset className="favicon-results"><legend>选择图标</legend>
+                <div className="favicon-candidates" aria-live="polite">
+                  {visibleFavicons.map((candidate) => {
+                    const loaded = loadedFavicons.includes(candidate.url);
+                    const selected = selectedFavicon?.url === candidate.url;
+                    return <button key={`${faviconRequest}-${candidate.id}`} type="button" className={selected ? "active" : ""} disabled={!loaded || importingFavicon} aria-label={`选择${candidate.label}`} aria-pressed={selected} onClick={() => selectFavicon(candidate)}>
+                      <img src={candidate.url} alt="" width="30" height="30" referrerPolicy="no-referrer" onLoad={() => settleFavicon(candidate.url, true)} onError={() => settleFavicon(candidate.url, false)} />
+                      <span>{candidate.label}</span>
+                      {selected && <CheckIcon className="candidate-check" size={14} drawOnMount />}
+                    </button>;
+                  })}
+                </div>
+                {faviconsSettled && visibleFavicons.length === 0 && <p className="favicon-empty" role="status">未获取到可用图标</p>}
+              </fieldset>}
+              <div className="field-row">
+                <label>名称<input value={siteDraft.name} maxLength={80} placeholder="网站名称" onChange={(event) => setSiteDraft({ ...siteDraft, name: event.target.value })} /></label>
+                <label>
+                  分类标签（可选）
+                  <input
+                    value={siteDraft.category || ""}
+                    maxLength={20}
+                    placeholder={scope === "private" ? "内网、云盘…" : "工具、开发…"}
+                    onChange={(event) => setSiteDraft({ ...siteDraft, category: event.target.value })}
+                  />
+                </label>
+              </div>
               {props.categories && props.categories.length > 0 && scope === "public" && (
                 <div className="category-suggestions">
                   {props.categories.map((cat) => (
@@ -350,24 +340,44 @@ function LinkManagerDialogBody(props: BodyProps) {
                   ))}
                 </div>
               )}
-            </label>
-            <fieldset><legend>图标类型</legend><div className="segmented">
-              <button type="button" className={!selectedFavicon && siteDraft.iconMode === "icon" ? "active" : ""} onClick={() => { setSelectedFavicon(null); setSiteDraft({ ...siteDraft, iconMode: "icon", iconValue: "ri:links-fill" }); }}>图标库</button>
-              <button type="button" className={!selectedFavicon && siteDraft.iconMode === "text" ? "active" : ""} onClick={() => { setSelectedFavicon(null); setSiteDraft({ ...siteDraft, iconMode: "text", iconValue: "站" }); }}>文字图标</button>
-              <button type="button" className={usesR2Icon ? "active" : ""} disabled={!usesR2Icon}>R2 图标</button>
-            </div></fieldset>
-            {!usesR2Icon && <fieldset><legend>图标颜色</legend><div className="color-picker">
-              {COLOR_PRESETS.map((color) => <button key={color} type="button" className={siteDraft.iconColor === color ? "active" : ""} aria-label={`使用颜色 ${color}`} style={{ backgroundColor: color }} onClick={() => setSiteDraft({ ...siteDraft, iconColor: color })} />)}
-              <input type="color" value={siteDraft.iconColor} aria-label="自定义图标颜色" onChange={(event) => setSiteDraft({ ...siteDraft, iconColor: event.target.value.toUpperCase() })} />
-            </div></fieldset>}
-            {!selectedFavicon && siteDraft.iconMode === "icon" ? <><label>图标库代码<input value={siteDraft.iconValue} maxLength={80} placeholder="ri:blogger-fill" onChange={(event) => setSiteDraft({ ...siteDraft, iconValue: event.target.value })} /><small>支持 Iconify 代码，例如 ri:github-fill</small></label><div className="icon-presets" aria-label="常用网站图标">{SITE_ICON_PRESETS.map((icon) => <button key={icon} type="button" className={siteDraft.iconValue === icon ? "active" : ""} title={icon} onClick={() => setSiteDraft({ ...siteDraft, iconValue: icon })}><DynamicIcon code={icon} size={21} /></button>)}</div></> : !selectedFavicon && siteDraft.iconMode === "text" ? <label>图标文字<input value={siteDraft.iconValue} maxLength={8} placeholder="1 至 4 个字符" onChange={(event) => setSiteDraft({ ...siteDraft, iconValue: event.target.value })} /></label> : null}
-          </> : <>
-            <div className="manager-preview social-preview"><DynamicIcon code={socialDraft.icon} size={30} /><span>{socialDraft.name || "社交方式"}</span></div>
-            <label>名称<input value={socialDraft.name} maxLength={80} placeholder="例如 Github" autoFocus onChange={(event) => setSocialDraft({ ...socialDraft, name: event.target.value })} /></label>
-            <label>地址<input value={socialDraft.url} maxLength={500} placeholder="https://… 或 mailto:…" onChange={(event) => setSocialDraft({ ...socialDraft, url: event.target.value })} /></label>
-            <label>图标库代码<input value={socialDraft.icon} maxLength={80} placeholder="ri:github-fill" onChange={(event) => setSocialDraft({ ...socialDraft, icon: event.target.value })} /><small>可以直接填写 Iconify 图标代码</small></label>
-            <div className="icon-presets" aria-label="常用社交图标">{SOCIAL_ICON_PRESETS.map((icon) => <button key={icon} type="button" className={socialDraft.icon === icon ? "active" : ""} title={icon} onClick={() => setSocialDraft({ ...socialDraft, icon })}><DynamicIcon code={icon} size={21} /></button>)}</div>
-          </>}
+              {props.allowScopeSwitch && (
+                <fieldset>
+                  <legend>可见范围</legend>
+                  <div className="segmented segmented-two">
+                    <AnimateIcon asChild>
+                      <button type="button" className={scope === "public" ? "active" : ""} onClick={() => setScope("public")}>
+                        <UnlockIcon size={14} />公开导航
+                      </button>
+                    </AnimateIcon>
+                    <AnimateIcon asChild>
+                      <button type="button" className={scope === "private" ? "active" : ""} onClick={() => setScope("private")}>
+                        <LockIcon size={14} />私密导航（仅站长）
+                      </button>
+                    </AnimateIcon>
+                  </div>
+                </fieldset>
+              )}
+              <fieldset><legend>图标类型</legend><div className="segmented">
+                <button type="button" className={!selectedFavicon && siteDraft.iconMode === "icon" ? "active" : ""} onClick={() => { setSelectedFavicon(null); setSiteDraft({ ...siteDraft, iconMode: "icon", iconValue: "ri:links-fill" }); }}>图标库</button>
+                <button type="button" className={!selectedFavicon && siteDraft.iconMode === "text" ? "active" : ""} onClick={() => { setSelectedFavicon(null); setSiteDraft({ ...siteDraft, iconMode: "text", iconValue: "站" }); }}>文字图标</button>
+                <button type="button" className={usesR2Icon ? "active" : ""} disabled={!usesR2Icon}>R2 图标</button>
+              </div></fieldset>
+              {!usesR2Icon && <fieldset><legend>图标颜色</legend><div className="color-picker">
+                {COLOR_PRESETS.map((color) => <button key={color} type="button" className={siteDraft.iconColor === color ? "active" : ""} aria-label={`使用颜色 ${color}`} style={{ backgroundColor: color }} onClick={() => setSiteDraft({ ...siteDraft, iconColor: color })} />)}
+                <input type="color" value={siteDraft.iconColor} aria-label="自定义图标颜色" onChange={(event) => setSiteDraft({ ...siteDraft, iconColor: event.target.value.toUpperCase() })} />
+              </div></fieldset>}
+              {!selectedFavicon && siteDraft.iconMode === "icon" ? <>
+                <label>图标库代码<input value={siteDraft.iconValue} maxLength={80} placeholder="ri:blogger-fill" onChange={(event) => setSiteDraft({ ...siteDraft, iconValue: event.target.value })} /><small>支持 Iconify 代码，例如 ri:github-fill</small></label>
+                <div className="icon-presets" aria-label="常用网站图标">{SITE_ICON_PRESETS.map((icon) => <button key={icon} type="button" className={siteDraft.iconValue === icon ? "active" : ""} title={icon} onClick={() => setSiteDraft({ ...siteDraft, iconValue: icon })}><DynamicIcon code={icon} size={19} /></button>)}</div>
+              </> : !selectedFavicon && siteDraft.iconMode === "text" ? <label>图标文字<input value={siteDraft.iconValue} maxLength={8} placeholder="1 至 4 个字符" onChange={(event) => setSiteDraft({ ...siteDraft, iconValue: event.target.value })} /></label> : null}
+            </> : <>
+              <div className="manager-preview social-preview"><DynamicIcon code={socialDraft.icon} size={28} /><span>{socialDraft.name || "社交方式"}</span></div>
+              <label>名称<input value={socialDraft.name} maxLength={80} placeholder="例如 Github" autoFocus onChange={(event) => setSocialDraft({ ...socialDraft, name: event.target.value })} /></label>
+              <label>地址<input value={socialDraft.url} maxLength={500} placeholder="https://… 或 mailto:…" onChange={(event) => setSocialDraft({ ...socialDraft, url: event.target.value })} /></label>
+              <label>图标库代码<input value={socialDraft.icon} maxLength={80} placeholder="ri:github-fill" onChange={(event) => setSocialDraft({ ...socialDraft, icon: event.target.value })} /><small>可以直接填写 Iconify 图标代码</small></label>
+              <div className="icon-presets" aria-label="常用社交图标">{SOCIAL_ICON_PRESETS.map((icon) => <button key={icon} type="button" className={socialDraft.icon === icon ? "active" : ""} title={icon} onClick={() => setSocialDraft({ ...socialDraft, icon })}><DynamicIcon code={icon} size={19} /></button>)}</div>
+            </>}
+          </div>
           <footer>
             {onDelete ? <AnimateIcon asChild><button type="button" className="delete-button" disabled={saving || importingFavicon} onClick={onDelete}><TrashIcon size={16} />删除</button></AnimateIcon> : <span />}
             <div><button type="button" className="cancel-button" disabled={saving || importingFavicon} onClick={onClose}>取消</button><button type="submit" className="primary-button" disabled={saving || importingFavicon}>{saving ? "保存中…" : importingFavicon ? "存储图标中…" : "保存"}</button></div>

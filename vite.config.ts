@@ -29,7 +29,7 @@ export default defineConfig({
             urlPattern: ({ url }) => url.origin === self.location.origin && url.pathname === "/api/music",
             handler: "StaleWhileRevalidate",
             options: {
-              cacheName: "music-playlist-v6",
+              cacheName: "music-playlist-v8",
               expiration: {
                 maxEntries: 50,
                 maxAgeSeconds: 24 * 60 * 60,
